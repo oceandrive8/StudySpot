@@ -17,6 +17,9 @@ public class PenaltyRecordEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private PenaltyAccountEntity account;
 
+    @Column(name = "user_id", insertable = false, updatable = false)
+    private UUID userId;
+
     @Column(name = "reservation_id", nullable = false)
     private UUID reservationId;
 
@@ -51,6 +54,7 @@ public class PenaltyRecordEntity {
     void setAccount(PenaltyAccountEntity account) { this.account = account; }
 
     public Long getId() { return id; }
+    public UUID getUserId() { return userId; }
     public UUID getReservationId() { return reservationId; }
     public UUID getSourceEventId() { return sourceEventId; }
     public PenaltyReason getReason() { return reason; }

@@ -22,15 +22,16 @@ public class PenaltyCheckService {
     }
 
     @Transactional
-    public BookingCheck check(UUID userId, UUID reservationId) {
+    public BookingCheck check(UUID userId, UUID reservationId, UUID eventId) {
         BookingCheck result = accounts.findByUserId(userId)
                 .map(account -> account.checkBooking(clock.instant()))
-                .orElseGet(BookingCheck::passed);   // no account = never penalised
+                .orElseGet(BookingCheck::passed);
 
         if (result.allowed()) {
-            notifications.add(userId, reservationId, "Your reservation request was accepted");
+            notifications.add(userId, reservationId, eventId,
+                    NotificationTypes.RESERVATION_ACCEPTED,
+                    "Your reservation request was accepted");
         }
-
         return result;
     }
 }

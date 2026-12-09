@@ -13,11 +13,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,13 +36,14 @@ class PenaltyCheckServiceTest {
 
     @Test
     void unknownUserPassesAndGetsNotification() {
-        UUID user = UUID.randomUUID(), res = UUID.randomUUID();
+        UUID user = UUID.randomUUID(), res = UUID.randomUUID(), event = UUID.randomUUID();
         when(accounts.findByUserId(user)).thenReturn(Optional.empty());
 
-        BookingCheck result = service().check(user, res);
+        BookingCheck result = service().check(user, res, event);
 
         assertThat(result.allowed()).isTrue();
-        verify(notifications).add(eq(user), eq(res), any());
+        verify(notifications).add(eq(user), eq(res), eq(event),
+                eq(NotificationTypes.RESERVATION_ACCEPTED), any());
     }
 
     @Test
@@ -50,21 +51,21 @@ class PenaltyCheckServiceTest {
         UUID user = UUID.randomUUID(), res = UUID.randomUUID();
         Instant until = NOW.plus(Duration.ofDays(3));
         when(accounts.findByUserId(user))
-                .thenReturn(Optional.of(PenaltyAccount.restore(user, until, java.util.List.of())));
+                .thenReturn(Optional.of(PenaltyAccount.restore(user, until, List.of())));
 
-        BookingCheck result = service().check(user, res);
+        BookingCheck result = service().check(user, res, UUID.randomUUID());
 
         assertThat(result.allowed()).isFalse();
         assertThat(result.blockedUntil()).isEqualTo(until);
-        verify(notifications, never()).add(any(), any(), any());
+        verify(notifications, never()).add(any(), any(), any(), any(), any());
     }
 
     @Test
     void expiredBlockPasses() {
         UUID user = UUID.randomUUID();
         when(accounts.findByUserId(user)).thenReturn(Optional.of(
-                PenaltyAccount.restore(user, NOW.minusSeconds(1), java.util.List.of())));
+                PenaltyAccount.restore(user, NOW.minusSeconds(1), List.of())));
 
-        assertThat(service().check(user, UUID.randomUUID()).allowed()).isTrue();
+        assertThat(service().check(user, UUID.randomUUID(), UUID.randomUUID()).allowed()).isTrue();
     }
 }
