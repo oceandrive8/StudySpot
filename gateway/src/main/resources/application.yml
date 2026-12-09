@@ -1,0 +1,79 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+                allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+                allowed-headers: "*"
+                exposed-headers: [X-Correlation-Id, Location]
+                allow-credentials: true
+                max-age: 3600
+          routes:
+            # ---- API routes: clients call only the gateway ----
+            - id: identity-service
+              uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/auth/**,/api/v1/users/**
+            - id: reservation-service
+              uri: ${RESERVATION_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/reservations/**
+            - id: room-service
+              uri: ${ROOM_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/rooms,/api/v1/rooms/**
+            - id: penalty-service
+              uri: ${PENALTY_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/penalties/**,/api/v1/notifications/**,/api/v1/notifications
+
+            # ---- OpenAPI docs of each service, shown together in the gateway Swagger UI ----
+            - id: identity-service-docs
+              uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+              predicates: [Path=/docs/identity-service]
+              filters: [SetPath=/v3/api-docs]
+            - id: reservation-service-docs
+              uri: ${RESERVATION_SERVICE_URL:http://localhost:8082}
+              predicates: [Path=/docs/reservation-service]
+              filters: [SetPath=/v3/api-docs]
+            - id: room-service-docs
+              uri: ${ROOM_SERVICE_URL:http://localhost:8083}
+              predicates: [Path=/docs/room-service]
+              filters: [SetPath=/v3/api-docs]
+            - id: penalty-service-docs
+              uri: ${PENALTY_SERVICE_URL:http://localhost:8084}
+              predicates: [Path=/docs/penalty-service]
+              filters: [SetPath=/v3/api-docs]
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls-primary-name: room-service
+    urls:
+      - name: identity-service
+        url: /docs/identity-service
+      - name: reservation-service
+        url: /docs/reservation-service
+      - name: room-service
+        url: /docs/room-service
+      - name: penalty-service
+        url: /docs/penalty-service
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,gateway
+  endpoint:
+    health:
+      probes:
+        enabled: true
