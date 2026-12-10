@@ -30,7 +30,7 @@
         <module>room-service</module>
         <!-- Uncomment each line when its owner pushes the module: -->
         <!-- <module>identity-service</module>     (A) -->
-        <!-- <module>reservation-service</module>  (B) -->
+        <module>reservation-service</module>
         <!-- <module>penalty-service</module>      (D) -->
     </modules>
 
