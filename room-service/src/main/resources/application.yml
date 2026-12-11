@@ -1,0 +1,36 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: room-service
+  datasource:
+    url: ${ROOM_DB_URL:jdbc:postgresql://localhost:5432/room_db}
+    username: ${ROOM_DB_USER:room_user}
+    password: ${ROOM_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # the schema belongs to Flyway
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+studyspot:
+  jwt:
+    secret: ${JWT_SECRET:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    readinessstate:
+      enabled: true

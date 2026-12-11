@@ -1,0 +1,6 @@
+# C: перенести эти ключи в application.yml gateway.
+studyspot:
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: studyspot
+
