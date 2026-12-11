@@ -46,14 +46,14 @@ GET {{gateway}}/api/v1/users?role=STUDENT&email=student&page=0&size=10&sort=emai
 Authorization: Bearer {{adminToken}}
 
 ### 9. Админ делает student1 библиотекарем
-PATCH {{gateway}}/api/v1/users/1/roles
+PATCH {{gateway}}/api/v1/users/00000000-0000-0000-0000-000000000001/roles
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 
 {"roles": ["LIBRARIAN"]}
 
 ### 10. Админ не может деактивировать себя -> 422
-PATCH {{gateway}}/api/v1/users/3/deactivate
+PATCH {{gateway}}/api/v1/users/117f7fa2-0fa9-48ab-912b-123c92811d9b/deactivate
 Authorization: Bearer {{adminToken}}
 
 ### 11. Подделанный токен -> 401

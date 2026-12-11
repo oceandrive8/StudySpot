@@ -1,8 +1,6 @@
 ### StudySpot demo scenario, everything through the gateway (IntelliJ HTTP Client).
-### Pick the "local" environment. Tokens:
-###   - now (before identity-service): copy http-client.private.env.json.example to
-###     http-client.private.env.json and paste tokens from `java tools/DevToken.java LIBRARIAN|STUDENT`
-###   - later: run the "Login" requests below, they store the tokens automatically.
+### Pick the "local" environment. Passwords come from http-client.private.env.json (not committed).
+### Tokens are short-lived: if a request suddenly returns 401, run the login requests again.
 
 ### ============ 0. Health ============
 
@@ -11,23 +9,98 @@ GET {{gateway}}/actuator/health
 
 ### ============ 1. Auth (identity-service, A) ============
 
+### Login as student (stores token and user id)
+# @name loginStudent
+POST {{gateway}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "student1@studyspot.local", "password": "{{studentPassword}}"}
+
+> {%
+    if (response.status === 200) {
+        client.global.set("studentToken", response.body.accessToken);
+        client.global.set("studentId", response.body.user.id);
+    }
+%}
+
 ### Login as librarian
 # @name loginLibrarian
 POST {{gateway}}/api/v1/auth/login
 Content-Type: application/json
 
-{"email": "librarian1@studyspot.dev", "password": "see README"}
+{"email": "librarian1@studyspot.local", "password": "{{librarianPassword}}"}
 
-> {% if (response.status === 200) client.global.set("librarianToken", response.body.accessToken); %}
+> {%
+    if (response.status === 200) {
+        client.global.set("librarianToken", response.body.accessToken);
+    }
+%}
 
-### Login as student
-# @name loginStudent
+### Login as admin
+# @name loginAdmin
 POST {{gateway}}/api/v1/auth/login
 Content-Type: application/json
 
-{"email": "student1@studyspot.dev", "password": "see README"}
+{"email": "admin1@studyspot.local", "password": "{{adminPassword}}"}
 
-> {% if (response.status === 200) client.global.set("studentToken", response.body.accessToken); %}
+> {%
+    if (response.status === 200) {
+        client.global.set("adminToken", response.body.accessToken);
+    }
+%}
+
+### Login as banned.student (already has 3 active points, used for the failure path)
+# @name loginBanned
+POST {{gateway}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "banned.student@studyspot.local", "password": "{{bannedPassword}}"}
+
+> {%
+    if (response.status === 200) {
+        client.global.set("bannedToken", response.body.accessToken);
+        client.global.set("bannedId", response.body.user.id);
+    }
+%}
+
+### Register a new user (201, always STUDENT)
+# @name registerTemp
+POST {{gateway}}/api/v1/auth/register
+Content-Type: application/json
+
+{"email": "tempt@example.com", "password": "Hello12345", "fullName": "Temp User"}
+
+> {% if (response.status === 201) client.global.set("tempUserId", response.body.id); %}
+
+### Own profile
+GET {{gateway}}/api/v1/users/me
+Authorization: Bearer {{studentToken}}
+
+### 403: a student cannot list users
+GET {{gateway}}/api/v1/users
+Authorization: Bearer {{studentToken}}
+
+### Admin lists users (paged)
+GET {{gateway}}/api/v1/users?page=0&size=10
+Authorization: Bearer {{adminToken}}
+
+### Admin deactivates the TEMP user only (never a seeded user)
+PATCH {{gateway}}/api/v1/users/{{tempUserId}}/deactivate
+Authorization: Bearer {{adminToken}}
+
+### The deactivated user can no longer log in (expect 401 or 403)
+POST {{gateway}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "temp@example.com", "password": "Hello12345"}
+
+### Admin changes roles of the TEMP user (UUID, not a number)
+### Run register again with another email first, because the TEMP user is deactivated now.
+PATCH {{gateway}}/api/v1/users/{{tempUserId}}/roles
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"roles": ["LIBRARIAN"]}
 
 ### ============ 2. Rooms (room-service, C) ============
 
@@ -47,7 +120,7 @@ POST {{gateway}}/api/v1/rooms
 Authorization: Bearer {{studentToken}}
 Content-Type: application/json
 
-{"name": "Student Room", "floor": 1, "capacity": 4, "openFrom": "08:00", "openTo": "20:00"}
+{"name": "Student", "floor": 1, "capacity": 4, "openFrom": "08:00", "openTo": "20:00"}
 
 ### Librarian creates a room (201 + Location)
 POST {{gateway}}/api/v1/rooms
@@ -99,19 +172,146 @@ Content-Type: application/json
 
 {"active": false}
 
-### ============ 3. Reservations (reservation-service, B) ============
+### ============ 3. Reservations, success path (reservation-service, B) ============
 
-### Book a room (success path -> PENDING, then CONFIRMED)
+### Book a room (201 -> PENDING, then CONFIRMED a moment later via Kafka)
+
+
+
+### Create reservation
 POST {{gateway}}/api/v1/reservations
 Authorization: Bearer {{studentToken}}
 Content-Type: application/json
 
-{"roomId": 2, "startTime": "2026-12-20T10:00:00", "endTime": "2026-12-20T11:30:00"}
+{
+  "roomId": 4,
+  "startTime": "2026-12-13T10:00:00Z",
+  "endTime": "2026-12-13T11:00:00Z",
+  "participants": []
+}
 
-### Circuit breaker demo: run `docker compose stop room-service`, repeat the booking -> 503 ProblemDetail,
+> {% client.global.set("reservationId", response.body.id); %}
+
+### Get reservation by ID (wait 2-3 seconds)
+GET {{gateway}}/api/v1/reservations/{{reservationId}}
+Authorization: Bearer {{studentToken}}
+
+### Own reservations
+GET {{gateway}}/api/v1/reservations/my
+Authorization: Bearer {{studentToken}}
+
+### 403: Student cannot search all reservations
+GET {{gateway}}/api/v1/reservations
+Authorization: Bearer {{studentToken}}
+
+### Librarian searches all reservations
+GET {{gateway}}/api/v1/reservations?page=0&size=10
+Authorization: Bearer {{librarianToken}}
+
+### Get notifications
+GET {{gateway}}/api/v1/notifications/me?page=0&size=10
+Authorization: Bearer {{studentToken}}
+
+### ============ 4. Failure path with compensation ============
+
+### banned.student books a room (another room and time, so no overlap with the booking above)
+# @name bookRoomBanned
+### Book room as banned student
+POST {{gateway}}/api/v1/reservations
+Authorization: Bearer {{bannedToken}}
+Content-Type: application/json
+
+{
+  "roomId": 3,
+  "startTime": "2026-12-21T10:00:00Z",
+  "endTime": "2026-12-21T11:30:00Z",
+  "participants": []
+}
+
+> {% if (response.status === 201) client.global.set("bannedReservationId", response.body.id); %}
+
+### Wait 2-3 seconds: status must be CANCELLED with a reason
+GET {{gateway}}/api/v1/reservations/{{bannedReservationId}}
+Authorization: Bearer {{bannedToken}}
+
+### The cancellation notification
+GET {{gateway}}/api/v1/notifications/me?page=0&size=10
+Authorization: Bearer {{bannedToken}}
+
+### 403: a student cannot read another user's reservation (ownership rule)
+GET {{gateway}}/api/v1/reservations/{{bannedReservationId}}
+Authorization: Bearer {{studentToken}}
+
+### Cancel own reservation (owner)
+PATCH {{gateway}}/api/v1/reservations/{{reservationId}}/cancel
+Authorization: Bearer {{studentToken}}
+
+### ============ 5. Circuit breaker ============
+### Run `docker compose stop room-service`, repeat the booking in section 3 -> 503 ProblemDetail,
 ### then `docker compose start room-service` and repeat -> works again.
 
-### ============ 4. Penalties (penalty-service, D) ============
+### ============ 6. Penalties (penalty-service, D) ============
 
+### Own account: 0 points for student1
 GET {{gateway}}/api/v1/penalties/me
+Authorization: Bearer {{studentToken}}
+
+### banned.student: 3 active points and blockedUntil in the future
+GET {{gateway}}/api/v1/penalties/me
+Authorization: Bearer {{bannedToken}}
+
+### 401: no token
+GET {{gateway}}/api/v1/penalties/me
+
+### 403: a student cannot read any account
+GET {{gateway}}/api/v1/penalties/accounts/{{bannedId}}
+Authorization: Bearer {{studentToken}}
+
+### Librarian reads any account
+GET {{gateway}}/api/v1/penalties/accounts/{{bannedId}}
+Authorization: Bearer {{librarianToken}}
+
+### 403: a student cannot search records
+GET {{gateway}}/api/v1/penalties/records
+Authorization: Bearer {{studentToken}}
+
+### Librarian searches records (paged, filtered; check the parameter names in Swagger)
+GET {{gateway}}/api/v1/penalties/records?userId={{bannedId}}&reason=NO_SHOW&page=0&size=10
+Authorization: Bearer {{librarianToken}}
+
+### 403: a librarian cannot forgive penalties
+POST {{gateway}}/api/v1/penalties/accounts/{{bannedId}}/forgive
+Authorization: Bearer {{librarianToken}}
+
+### Admin forgives banned.student. WARNING: the failure path stops working until the DB is reset
+### (docker compose down -v). Run this LAST.
+POST {{gateway}}/api/v1/penalties/accounts/{{bannedId}}/forgive
+Authorization: Bearer {{adminToken}}
+
+### ============ 7. Observability (D) ============
+
+### Business metric in Prometheus
+GET http://localhost:9090/api/v1/query?query=penalties_issued_total
+
+### All scrape targets must be UP
+GET http://localhost:9090/api/v1/targets
+
+### Kafka success test
+POST {{gateway}}/api/v1/reservations
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{
+  "roomId": 1,
+  "startTime": "2026-12-22T10:00:00Z",
+  "endTime": "2026-12-22T11:00:00Z",
+  "participants": []
+}
+
+> {% client.global.set("successReservationId", response.body.id); %}
+###Confirm reservation
+GET {{gateway}}/api/v1/reservations/{{successReservationId}}
+Authorization: Bearer {{studentToken}}
+###
+PATCH {{gateway}}/api/v1/reservations/5/cancel
 Authorization: Bearer {{studentToken}}
