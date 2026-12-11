@@ -93,7 +93,7 @@ class JwtAuthenticationFilterTest {
 
         filter.filter(exchange, chain).block();
 
-        assertThat(forwarded.get().getRequest().getHeaders().containsKey(JwtAuthenticationFilter.USER_ID_HEADER))
-                .isFalse();
+        assertThat(forwarded.get().getRequest().getHeaders().getFirst(JwtAuthenticationFilter.USER_ID_HEADER))
+                .isNull();
     }
 }

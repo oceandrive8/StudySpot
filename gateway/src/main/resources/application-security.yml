@@ -3,5 +3,4 @@ studyspot:
   jwt:
     secret: ${JWT_SECRET:}
     issuer: studyspot
-  cors:
-    allowed-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+
