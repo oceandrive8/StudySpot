@@ -13,6 +13,11 @@ scrape_configs:
     static_configs:
       - targets: ['room-service:8083']
 
+  - job_name: penalty-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['penalty-service:8084']
+
   # Uncomment when the services exist:
   # - job_name: identity-service
   #   metrics_path: /actuator/prometheus
@@ -22,7 +27,3 @@ scrape_configs:
   #   metrics_path: /actuator/prometheus
   #   static_configs:
   #     - targets: ['reservation-service:8082']
-  # - job_name: penalty-service
-  #   metrics_path: /actuator/prometheus
-  #   static_configs:
-  #     - targets: ['penalty-service:8084']
