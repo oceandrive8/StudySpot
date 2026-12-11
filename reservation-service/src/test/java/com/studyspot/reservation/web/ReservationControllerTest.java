@@ -22,6 +22,7 @@ import com.studyspot.reservation.config.SecurityConfig;
 import com.studyspot.reservation.domain.Reservation;
 import com.studyspot.reservation.domain.ReservationStatus;
 import com.studyspot.reservation.domain.TimeRange;
+import com.studyspot.reservation.room.RoomServiceUnavailableException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -114,6 +115,22 @@ class ReservationControllerTest {
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void createReturns503WhenRoomServiceIsUnavailable() throws Exception {
+        when(reservationService.create(eq(USER), eq(2L), any(TimeRange.class)))
+                .thenThrow(new RoomServiceUnavailableException(new RuntimeException("Connection refused")));
+
+        mockMvc.perform(post("/api/v1/reservations")
+                        .with(jwt().jwt(j -> j.subject(USER.toString())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"roomId":2,"start":"%s","end":"%s"}
+                                """.formatted(START, END)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.detail").value("Room service unavailable, try again later"));
     }
 
     // 401: no token

@@ -1,5 +1,6 @@
 package com.studyspot.reservation.application;
 
+import com.studyspot.common.error.BusinessRuleException;
 import com.studyspot.common.error.ConflictException;
 import com.studyspot.common.error.NotFoundException;
 import com.studyspot.reservation.domain.Reservation;
@@ -9,6 +10,8 @@ import com.studyspot.reservation.persistence.ReservationEntity;
 import com.studyspot.reservation.persistence.ReservationPersistenceMapper;
 import com.studyspot.reservation.persistence.ReservationRepository;
 import com.studyspot.reservation.persistence.ReservationSpecifications;
+import com.studyspot.reservation.room.RoomDetails;
+import com.studyspot.reservation.room.RoomGateway;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +19,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class ReservationService {
@@ -24,13 +29,28 @@ public class ReservationService {
     private static final String OVERLAP_MESSAGE = "The room is already booked for an overlapping time";
 
     private final ReservationRepository repository;
+    private final RoomGateway roomGateway;
+    private final TransactionTemplate writeTx;
+    private final TransactionTemplate readTx;
 
-    public ReservationService(ReservationRepository repository) {
+    public ReservationService(ReservationRepository repository, RoomGateway roomGateway,
+                              PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.roomGateway = roomGateway;
+        this.writeTx = new TransactionTemplate(transactionManager);
+        this.readTx = new TransactionTemplate(transactionManager);
+        this.readTx.setReadOnly(true);
     }
 
-    @Transactional
     public Reservation create(UUID userId, Long roomId, TimeRange time) {
+        RoomDetails room = roomGateway.getRoom(roomId);
+        if (!room.active()) {
+            throw new BusinessRuleException("Room " + roomId + " is not available for booking");
+        }
+        return writeTx.execute(status -> save(userId, roomId, time));
+    }
+
+    private Reservation save(UUID userId, Long roomId, TimeRange time) {
         Instant now = Instant.now();
 
         long active = repository.countByUserIdAndStatusIn(userId, ReservationStatus.ACTIVE);
@@ -89,13 +109,16 @@ public class ReservationService {
         return ReservationPersistenceMapper.toDomain(entity);
     }
 
-    @Transactional
     public Reservation addParticipant(Long id, UUID userId, String name) {
-        ReservationEntity entity = loadVisible(id, userId, false);
-        Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
-        reservation.addParticipant(name);
-        ReservationPersistenceMapper.copyToEntity(reservation, entity);
-        return ReservationPersistenceMapper.toDomain(entity);
+        Long roomId = readTx.execute(status -> loadVisible(id, userId, false).getRoomId());
+        RoomDetails room = roomGateway.getRoom(roomId);
+        return writeTx.execute(status -> {
+            ReservationEntity entity = loadVisible(id, userId, false);
+            Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
+            reservation.addParticipant(name, room.capacity());
+            ReservationPersistenceMapper.copyToEntity(reservation, entity);
+            return ReservationPersistenceMapper.toDomain(entity);
+        });
     }
 
     @Transactional
