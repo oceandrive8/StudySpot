@@ -3,7 +3,10 @@ server:
 
 studyspot:
   cors:
-    allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+    allowed-origin: "${CORS_ALLOWED_ORIGIN:http://localhost:5173}"
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: studyspot
 
 spring:
   application:
@@ -15,7 +18,7 @@ spring:
           globalcors:
             cors-configurations:
               '[/**]':
-                allowed-origins: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+                allowed-origin: "${CORS_ALLOWED_ORIGIN:http://localhost:5173}"
                 allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
                 allowed-headers: "*"
                 exposed-headers: [X-Correlation-Id, Location]

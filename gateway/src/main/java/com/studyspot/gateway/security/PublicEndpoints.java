@@ -1,3 +1,4 @@
+
 package com.studyspot.gateway.security;
 
 import java.util.List;
@@ -27,6 +28,8 @@ public final class PublicEndpoints {
             rule(null, "/swagger-ui/**"),
             rule(null, "/v3/api-docs/**"),
             rule(null, "/webjars/**"),
+
+            rule(null, "/docs/**"),
             rule(null, "/*/v3/api-docs"),
             rule(null, "/*/v3/api-docs/**"));
 
