@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class JwtServiceTest {
         assertThat(jwt.getClaimAsString(JwtClaimNames.EMAIL)).isEqualTo("student1@studyspot.local");
         assertThat(jwt.getClaimAsStringList(JwtClaimNames.ROLES)).containsExactly("STUDENT");
         assertThat(jwt.getHeaders()).containsEntry("alg", "HS256");
-        assertThat(jwt.getExpiresAt()).isEqualTo(token.expiresAt());
+        assertThat(jwt.getExpiresAt()).isEqualTo(token.expiresAt().truncatedTo(ChronoUnit.SECONDS));
     }
 
     @Test
