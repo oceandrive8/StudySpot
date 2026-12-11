@@ -11,20 +11,32 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest
 @TestPropertySource(properties = "studyspot.jwt.secret=01234567890123456789012345678901")
-public abstract class AbstractKafkaIT extends AbstractPostgresIT {
+public abstract class AbstractKafkaIT {
 
-    @Container
-    @ServiceConnection
-    public static final KafkaContainer kafka = new KafkaContainer("apache/kafka:3.9.0");
+    protected static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16");
+    protected static final KafkaContainer kafka = new KafkaContainer("apache/kafka:4.0.0");
 
-    /** Reads the topic from the start and returns the first record with this key. */
+    static {
+        postgres.start();
+        kafka.start();
+    }
+
+    @DynamicPropertySource
+    static void containerProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
+    }
+
     protected static ConsumerRecord<String, String> awaitRecord(String topic, String key) {
         Map<String, Object> props = Map.of(
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers(),
