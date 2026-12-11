@@ -1,0 +1,117 @@
+### StudySpot demo scenario, everything through the gateway (IntelliJ HTTP Client).
+### Pick the "local" environment. Tokens:
+###   - now (before identity-service): copy http-client.private.env.json.example to
+###     http-client.private.env.json and paste tokens from `java tools/DevToken.java LIBRARIAN|STUDENT`
+###   - later: run the "Login" requests below, they store the tokens automatically.
+
+### ============ 0. Health ============
+
+### Gateway health (all containers healthy?)
+GET {{gateway}}/actuator/health
+
+### ============ 1. Auth (identity-service, A) ============
+
+### Login as librarian
+# @name loginLibrarian
+POST {{gateway}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "librarian1@studyspot.dev", "password": "see README"}
+
+> {% if (response.status === 200) client.global.set("librarianToken", response.body.accessToken); %}
+
+### Login as student
+# @name loginStudent
+POST {{gateway}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "student1@studyspot.dev", "password": "see README"}
+
+> {% if (response.status === 200) client.global.set("studentToken", response.body.accessToken); %}
+
+### ============ 2. Rooms (room-service, C) ============
+
+### 401: no token
+GET {{gateway}}/api/v1/rooms/1
+
+### Search: rooms with a projector, at least 4 seats, active only
+GET {{gateway}}/api/v1/rooms?equipmentType=PROJECTOR&minCapacity=4&active=true&page=0&size=10&sort=capacity,desc
+Authorization: Bearer {{studentToken}}
+
+### One room (the call reservation-service makes)
+GET {{gateway}}/api/v1/rooms/1
+Authorization: Bearer {{studentToken}}
+
+### 403: a student cannot create rooms
+POST {{gateway}}/api/v1/rooms
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{"name": "Student Room", "floor": 1, "capacity": 4, "openFrom": "08:00", "openTo": "20:00"}
+
+### Librarian creates a room (201 + Location)
+POST {{gateway}}/api/v1/rooms
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{
+  "name": "Room 4.01 Demo",
+  "floor": 4,
+  "capacity": 6,
+  "openFrom": "08:00",
+  "openTo": "21:00",
+  "equipment": [{"type": "PROJECTOR", "quantity": 1}]
+}
+
+> {% client.global.set("newRoomId", response.body.id); %}
+
+### 422: opening hours invalid (domain rule)
+PUT {{gateway}}/api/v1/rooms/{{newRoomId}}
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{"name": "Room 4.01 Demo", "floor": 4, "capacity": 6, "openFrom": "21:00", "openTo": "08:00"}
+
+### 400: validation error (capacity 0)
+PUT {{gateway}}/api/v1/rooms/{{newRoomId}}
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{"name": "Room 4.01 Demo", "floor": 4, "capacity": 0, "openFrom": "08:00", "openTo": "21:00"}
+
+### Add equipment
+POST {{gateway}}/api/v1/rooms/{{newRoomId}}/equipment
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{"type": "WHITEBOARD", "quantity": 2}
+
+> {% client.global.set("newEquipmentId", response.body.id); %}
+
+### Remove equipment (204)
+DELETE {{gateway}}/api/v1/rooms/{{newRoomId}}/equipment/{{newEquipmentId}}
+Authorization: Bearer {{librarianToken}}
+
+### Deactivate the room (now it cannot be booked)
+PATCH {{gateway}}/api/v1/rooms/{{newRoomId}}/active
+Authorization: Bearer {{librarianToken}}
+Content-Type: application/json
+
+{"active": false}
+
+### ============ 3. Reservations (reservation-service, B) ============
+
+### Book a room (success path -> PENDING, then CONFIRMED)
+POST {{gateway}}/api/v1/reservations
+Authorization: Bearer {{studentToken}}
+Content-Type: application/json
+
+{"roomId": 2, "startTime": "2026-12-20T10:00:00", "endTime": "2026-12-20T11:30:00"}
+
+### Circuit breaker demo: run `docker compose stop room-service`, repeat the booking -> 503 ProblemDetail,
+### then `docker compose start room-service` and repeat -> works again.
+
+### ============ 4. Penalties (penalty-service, D) ============
+
+GET {{gateway}}/api/v1/penalties/me
+Authorization: Bearer {{studentToken}}
