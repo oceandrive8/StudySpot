@@ -1,11 +1,3 @@
-# StudySpot local stack (owner: C).
-# Fresh clone:  cp .env.example .env && docker compose up --build
-#
-# Ports on the host:
-#   8080 gateway (the only entry point for clients, Swagger UI at /swagger-ui.html)
-#   5432 PostgreSQL, 29092 Kafka, 9090 Prometheus
-# Service ports (8081-8084) are not published: clients go through the gateway.
-
 name: studyspot
 
 services:
@@ -23,7 +15,7 @@ services:
       - ./infra/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
       interval: 5s
@@ -54,6 +46,26 @@ services:
       retries: 20
       start_period: 15s
 
+  identity-service:
+    build:
+      context: .
+      dockerfile: identity-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/identity_db
+      IDENTITY_DB_USER: identity_user
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health/readiness > /dev/null 2>&1 || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
   room-service:
     build:
       context: .
@@ -74,45 +86,52 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  # ---- Uncomment each block when its module exists (copy room-service/Dockerfile, change the module name and port) ----
-  #
-  # identity-service:
-  #   build: { context: ., dockerfile: identity-service/Dockerfile }
-  #   environment:
-  #     IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/identity_db
-  #     IDENTITY_DB_USER: identity_user
-  #     IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
-  #     JWT_SECRET: ${JWT_SECRET}
-  #   depends_on: { postgres: { condition: service_healthy } }
-  #   healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"], interval: 10s, retries: 20, start_period: 30s }
-  #
-  # reservation-service:
-  #   build: { context: ., dockerfile: reservation-service/Dockerfile }
-  #   environment:
-  #     RESERVATION_DB_URL: jdbc:postgresql://postgres:5432/reservation_db
-  #     RESERVATION_DB_USER: reservation_user
-  #     RESERVATION_DB_PASSWORD: ${RESERVATION_DB_PASSWORD}
-  #     KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-  #     ROOM_SERVICE_URL: http://room-service:8083
-  #     JWT_SECRET: ${JWT_SECRET}
-  #   depends_on:
-  #     postgres: { condition: service_healthy }
-  #     kafka: { condition: service_healthy }
-  #   healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8082/actuator/health/readiness || exit 1"], interval: 10s, retries: 20, start_period: 30s }
-  #   # No depends_on room-service on purpose: the circuit breaker demo stops room-service.
-  #
-  # penalty-service:
-  #   build: { context: ., dockerfile: penalty-service/Dockerfile }
-  #   environment:
-  #     PENALTY_DB_URL: jdbc:postgresql://postgres:5432/penalty_db
-  #     PENALTY_DB_USER: penalty_user
-  #     PENALTY_DB_PASSWORD: ${PENALTY_DB_PASSWORD}
-  #     KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-  #     JWT_SECRET: ${JWT_SECRET}
-  #   depends_on:
-  #     postgres: { condition: service_healthy }
-  #     kafka: { condition: service_healthy }
-  #   healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8084/actuator/health/readiness || exit 1"], interval: 10s, retries: 20, start_period: 30s }
+  reservation-service:
+    build:
+      context: .
+      dockerfile: reservation-service/Dockerfile
+    environment:
+      RESERVATION_DB_URL: jdbc:postgresql://postgres:5432/reservation_db
+      RESERVATION_DB_USER: reservation_user
+      RESERVATION_DB_PASSWORD: ${RESERVATION_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ROOM_SERVICE_URL: http://room-service:8083
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8082/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  penalty-service:
+    build:
+      context: .
+      dockerfile: penalty-service/Dockerfile
+    environment:
+      PENALTY_DB_URL: jdbc:postgresql://postgres:5432/penalty_db
+      PENALTY_DB_USER: penalty_user
+      PENALTY_DB_PASSWORD: ${PENALTY_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8084/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
 
   gateway:
     build:
@@ -128,17 +147,21 @@ services:
     ports:
       - "8080:8080"
     depends_on:
+      identity-service:
+        condition: service_healthy
       room-service:
         condition: service_healthy
-      # identity-service:    { condition: service_healthy }
-      # reservation-service: { condition: service_healthy }
-      # penalty-service:     { condition: service_healthy }
+      reservation-service:
+        condition: service_healthy
+      penalty-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8080/actuator/health/readiness || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 20
       start_period: 20s
+    restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:v3.16.0
