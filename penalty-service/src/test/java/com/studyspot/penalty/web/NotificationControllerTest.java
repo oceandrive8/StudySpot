@@ -2,6 +2,7 @@ package com.studyspot.penalty.web;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.studyspot.penalty.application.notification.NotificationService;
 import com.studyspot.penalty.application.notification.NotificationView;
 import com.studyspot.penalty.config.SecurityConfig;
+import com.studyspot.penalty.application.notification.NotificationAccessDeniedException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -106,5 +108,18 @@ class NotificationControllerTest {
                         notificationId)
                         .with(csrf()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void markingSomeoneElsesNotificationReturns403() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID notificationId = UUID.randomUUID();
+        doThrow(new NotificationAccessDeniedException(notificationId))   // adjust to your constructor
+                .when(notificationService).markRead(notificationId, userId);
+
+        mockMvc.perform(patch("/api/v1/notifications/{id}/read", notificationId)
+                        .with(jwt().jwt(token -> token.subject(userId.toString())))
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
     }
 }

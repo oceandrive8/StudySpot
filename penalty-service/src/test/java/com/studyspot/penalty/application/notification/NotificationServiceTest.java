@@ -64,4 +64,13 @@ class NotificationServiceTest {
         assertThatThrownBy(() -> service().markRead(id, UUID.randomUUID()))
                 .isInstanceOf(NotificationNotFoundException.class);
     }
+    @Test
+    void cancelledReservationStoresNotificationWithReason() {
+        UUID user = UUID.randomUUID(), event = UUID.randomUUID();
+
+        service().recordCancelled(user, 1L, event, "Account is blocked");
+
+        verify(store).add(user, 1L, event, NotificationTypes.RESERVATION_CANCELLED,
+                "Your reservation was cancelled: Account is blocked");
+    }
 }

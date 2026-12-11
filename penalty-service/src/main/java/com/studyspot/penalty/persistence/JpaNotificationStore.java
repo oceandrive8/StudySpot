@@ -45,7 +45,7 @@ class JpaNotificationStore implements NotificationStore {
 
     @Override
     public void markRead(UUID id, Instant now) {
-        repository.findById(id).ifPresent(e -> e.markRead(now)); // saved by dirty checking
+        repository.findById(id).ifPresent(e -> e.markRead(now));
     }
 
     private NotificationView toView(NotificationEntity e) {

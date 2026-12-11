@@ -34,4 +34,13 @@ public class NotificationService {
         }
         notifications.markRead(notificationId, clock.instant());
     }
+    @Transactional
+    public void recordCancelled(UUID userId, Long reservationId, UUID eventId, String reason) {
+        String message = "Your reservation was cancelled"
+                + (reason == null || reason.isBlank() ? "" : ": " + reason);
+        if (message.length() > 500) {
+            message = message.substring(0, 500);
+        }
+        notifications.add(userId, reservationId, eventId, NotificationTypes.RESERVATION_CANCELLED, message);
+    }
 }
