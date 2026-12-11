@@ -1,0 +1,7 @@
+# Только для тестов, это не настоящий секрет.
+studyspot:
+  jwt:
+    secret: test-secret-for-studyspot-tests-only-32bytes!!
+logging:
+  level:
+    org.springframework.security: INFO
