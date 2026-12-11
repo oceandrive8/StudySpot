@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -57,13 +58,13 @@ public class JwtService {
         this.decoder.setJwtValidator(validator);
     }
 
-    public IssuedToken issue(long userId, String email, Collection<String> roles) {
+    public IssuedToken issue(UUID userId, String email, Collection<String> roles) {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(properties.ttl());
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
-                .subject(Long.toString(userId))
+                .subject(userId.toString())
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .claim(JwtClaimNames.EMAIL, email)
