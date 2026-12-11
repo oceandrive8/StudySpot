@@ -23,7 +23,7 @@ services:
       - ./infra/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
       interval: 5s
@@ -86,20 +86,20 @@ services:
   #   depends_on: { postgres: { condition: service_healthy } }
   #   healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health/readiness || exit 1"], interval: 10s, retries: 20, start_period: 30s }
   #
-  # reservation-service:
-  #   build: { context: ., dockerfile: reservation-service/Dockerfile }
-  #   environment:
-  #     RESERVATION_DB_URL: jdbc:postgresql://postgres:5432/reservation_db
-  #     RESERVATION_DB_USER: reservation_user
-  #     RESERVATION_DB_PASSWORD: ${RESERVATION_DB_PASSWORD}
-  #     KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-  #     ROOM_SERVICE_URL: http://room-service:8083
-  #     JWT_SECRET: ${JWT_SECRET}
-  #   depends_on:
-  #     postgres: { condition: service_healthy }
-  #     kafka: { condition: service_healthy }
-  #   healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8082/actuator/health/readiness || exit 1"], interval: 10s, retries: 20, start_period: 30s }
-  #   # No depends_on room-service on purpose: the circuit breaker demo stops room-service.
+  reservation-service:
+    build: { context: ., dockerfile: reservation-service/Dockerfile }
+    environment:
+      RESERVATION_DB_URL: jdbc:postgresql://postgres:5432/reservation_db
+      RESERVATION_DB_USER: reservation_user
+      RESERVATION_DB_PASSWORD: ${RESERVATION_DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ROOM_SERVICE_URL: http://room-service:8083
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck: { test: ["CMD-SHELL", "curl -fs http://localhost:8082/actuator/health/readiness || exit 1"], interval: 10s, retries: 20, start_period: 30s }
+    # No depends_on room-service on purpose: the circuit breaker demo stops room-service.
   #
   # penalty-service:
   #   build: { context: ., dockerfile: penalty-service/Dockerfile }
@@ -126,12 +126,12 @@ services:
       CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN}
       JWT_SECRET: ${JWT_SECRET}
     ports:
-      - "8080:8080"
+      - "${GATEWAY_HOST_PORT:-8080}:8080"
     depends_on:
       room-service:
         condition: service_healthy
       # identity-service:    { condition: service_healthy }
-      # reservation-service: { condition: service_healthy }
+      reservation-service: { condition: service_healthy }
       # penalty-service:     { condition: service_healthy }
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8080/actuator/health/readiness || exit 1"]
@@ -145,7 +145,7 @@ services:
     volumes:
       - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
-      - "9090:9090"
+      - "${PROMETHEUS_HOST_PORT:-9090}:9090"
     depends_on:
       gateway:
         condition: service_healthy
