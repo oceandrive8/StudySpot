@@ -32,7 +32,7 @@ public class PenaltyAccount {
     }
 
 
-    public boolean addNoShow(UUID reservationId, UUID eventId, Clock clock) {
+    public boolean addNoShow(Long reservationId, UUID eventId, Clock clock) {
         Objects.requireNonNull(eventId, "eventId");
         boolean alreadyProcessed = records.stream().anyMatch(r -> eventId.equals(r.sourceEventId()));
         if (alreadyProcessed) {

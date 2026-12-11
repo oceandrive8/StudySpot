@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -23,14 +24,15 @@ class NotificationServiceTest {
     static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
     static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
-    @Mock NotificationStore store;
+    @Mock
+    NotificationStore store;
 
     NotificationService service() {
         return new NotificationService(store, CLOCK);
     }
 
     NotificationView viewOf(UUID id, UUID owner) {
-        return new NotificationView(id, owner, UUID.randomUUID(),
+        return new NotificationView(id, owner, 1L,
                 NotificationTypes.RESERVATION_ACCEPTED, "msg", NOW, null);
     }
 

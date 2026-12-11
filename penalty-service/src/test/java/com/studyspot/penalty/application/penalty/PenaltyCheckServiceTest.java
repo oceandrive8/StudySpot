@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -7,6 +7,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.studyspot.penalty.application.notification.NotificationStore;
+import com.studyspot.penalty.application.notification.NotificationTypes;
 import com.studyspot.penalty.domain.BookingCheck;
 import com.studyspot.penalty.domain.PenaltyAccount;
 import java.time.Clock;
@@ -27,8 +29,10 @@ class PenaltyCheckServiceTest {
     static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
     static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
-    @Mock PenaltyAccountStore accounts;
-    @Mock NotificationStore notifications;
+    @Mock
+    PenaltyAccountStore accounts;
+    @Mock
+    NotificationStore notifications;
 
     PenaltyCheckService service() {
         return new PenaltyCheckService(accounts, notifications, CLOCK);
@@ -36,7 +40,8 @@ class PenaltyCheckServiceTest {
 
     @Test
     void unknownUserPassesAndGetsNotification() {
-        UUID user = UUID.randomUUID(), res = UUID.randomUUID(), event = UUID.randomUUID();
+        UUID user = UUID.randomUUID(), event = UUID.randomUUID();
+        Long res = 1L;
         when(accounts.findByUserId(user)).thenReturn(Optional.empty());
 
         BookingCheck result = service().check(user, res, event);
@@ -48,12 +53,12 @@ class PenaltyCheckServiceTest {
 
     @Test
     void blockedUserFailsWithoutNotification() {
-        UUID user = UUID.randomUUID(), res = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
         Instant until = NOW.plus(Duration.ofDays(3));
         when(accounts.findByUserId(user))
                 .thenReturn(Optional.of(PenaltyAccount.restore(user, until, List.of())));
 
-        BookingCheck result = service().check(user, res, UUID.randomUUID());
+        BookingCheck result = service().check(user, 1L, UUID.randomUUID());
 
         assertThat(result.allowed()).isFalse();
         assertThat(result.blockedUntil()).isEqualTo(until);
@@ -66,6 +71,6 @@ class PenaltyCheckServiceTest {
         when(accounts.findByUserId(user)).thenReturn(Optional.of(
                 PenaltyAccount.restore(user, NOW.minusSeconds(1), List.of())));
 
-        assertThat(service().check(user, UUID.randomUUID(), UUID.randomUUID()).allowed()).isTrue();
+        assertThat(service().check(user, 1L, UUID.randomUUID()).allowed()).isTrue();
     }
 }

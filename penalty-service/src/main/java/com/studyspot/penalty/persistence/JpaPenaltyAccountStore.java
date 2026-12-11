@@ -1,6 +1,6 @@
 package com.studyspot.penalty.persistence;
 
-import com.studyspot.penalty.application.PenaltyAccountStore;
+import com.studyspot.penalty.application.penalty.PenaltyAccountStore;
 import com.studyspot.penalty.domain.PenaltyAccount;
 import java.util.Optional;
 import java.util.UUID;

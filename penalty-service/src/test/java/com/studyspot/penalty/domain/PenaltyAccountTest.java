@@ -14,6 +14,7 @@ class PenaltyAccountTest {
     private static final Instant T0 = Instant.parse("2026-12-10T10:00:00Z");
 
     private final PenaltyAccount account = PenaltyAccount.open(UUID.randomUUID());
+    private long nextReservationId = 1;
 
     private static Clock at(Instant instant) {
         return Clock.fixed(instant, ZoneOffset.UTC);
@@ -24,7 +25,7 @@ class PenaltyAccountTest {
     }
 
     private void noShowAt(Instant when) {
-        account.addNoShow(UUID.randomUUID(), UUID.randomUUID(), at(when));
+        account.addNoShow(nextReservationId++, UUID.randomUUID(), at(when));
     }
 
     // ---------- rule: a no-show adds 1 point, active for 30 days ----------
@@ -129,7 +130,7 @@ class PenaltyAccountTest {
 
     @Test
     void sameEventProcessedTwiceAddsOnlyOnePoint() {
-        UUID reservationId = UUID.randomUUID();
+        Long reservationId = 1L;
         UUID eventId = UUID.randomUUID();
 
         boolean first = account.addNoShow(reservationId, eventId, at(T0));

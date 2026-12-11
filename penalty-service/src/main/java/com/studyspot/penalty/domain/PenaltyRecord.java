@@ -4,18 +4,17 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-
 public class PenaltyRecord {
 
-    private final Long id;                 // null until persisted
-    private final UUID reservationId;
-    private final UUID sourceEventId;      // eventId of the ReservationNoShow event, for idempotency
+    private final Long id;
+    private final Long reservationId;
+    private final UUID sourceEventId;      // eventId of ReservationNoShow, for idempotency
     private final PenaltyReason reason;
     private final int points;
     private final Instant createdAt;
     private Instant expiresAt;
 
-    private PenaltyRecord(Long id, UUID reservationId, UUID sourceEventId, PenaltyReason reason,
+    private PenaltyRecord(Long id, Long reservationId, UUID sourceEventId, PenaltyReason reason,
                           int points, Instant createdAt, Instant expiresAt) {
         this.id = id;
         this.reservationId = Objects.requireNonNull(reservationId, "reservationId");
@@ -32,24 +31,21 @@ public class PenaltyRecord {
         }
     }
 
-
-    static PenaltyRecord noShow(UUID reservationId, UUID sourceEventId, Instant now) {
+    static PenaltyRecord noShow(Long reservationId, UUID sourceEventId, Instant now) {
         return new PenaltyRecord(null, reservationId, sourceEventId, PenaltyReason.NO_SHOW,
                 1, now, now.plus(PenaltyPolicy.POINT_VALIDITY));
     }
 
-
-    public static PenaltyRecord restore(Long id, UUID reservationId, UUID sourceEventId, PenaltyReason reason,
+    public static PenaltyRecord restore(Long id, Long reservationId, UUID sourceEventId, PenaltyReason reason,
                                         int points, Instant createdAt, Instant expiresAt) {
         return new PenaltyRecord(id, reservationId, sourceEventId, reason, points, createdAt, expiresAt);
     }
-
 
     public boolean isActiveAt(Instant now) {
         return expiresAt.isAfter(now);
     }
 
-
+    /** Used by forgive: ends the point now but keeps the record for history. */
     void expire(Instant now) {
         if (isActiveAt(now)) {
             expiresAt = now.isAfter(createdAt) ? now : createdAt.plusNanos(1);
@@ -57,7 +53,7 @@ public class PenaltyRecord {
     }
 
     public Long id() { return id; }
-    public UUID reservationId() { return reservationId; }
+    public Long reservationId() { return reservationId; }
     public UUID sourceEventId() { return sourceEventId; }
     public PenaltyReason reason() { return reason; }
     public int points() { return points; }

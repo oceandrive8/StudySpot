@@ -2,9 +2,10 @@ package com.studyspot.penalty.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.studyspot.penalty.application.PenaltyAccountStore;
+import com.studyspot.penalty.application.penalty.PenaltyAccountStore;
 import com.studyspot.penalty.domain.PenaltyAccount;
 import com.studyspot.penalty.domain.PenaltyPoints;
+import com.studyspot.penalty.support.AbstractPostgresIT;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -47,7 +48,7 @@ class PenaltyAccountStoreIT extends AbstractPostgresIT {
         UUID userId = UUID.randomUUID();
         Clock clock = Clock.fixed(Instant.parse("2026-12-10T10:00:00Z"), ZoneOffset.UTC);
         PenaltyAccount account = PenaltyAccount.open(userId);
-        account.addNoShow(UUID.randomUUID(), UUID.randomUUID(), clock);
+        account.addNoShow(1L, UUID.randomUUID(), clock);
 
         store.save(account);
         flushAndClear();

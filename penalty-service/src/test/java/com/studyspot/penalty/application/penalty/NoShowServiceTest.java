@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,7 +25,8 @@ class NoShowServiceTest {
     static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
     static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
-    @Mock PenaltyAccountStore accounts;
+    @Mock
+    PenaltyAccountStore accounts;
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     NoShowService service() {
@@ -37,7 +38,7 @@ class NoShowServiceTest {
         UUID user = UUID.randomUUID();
         when(accounts.findByUserId(user)).thenReturn(Optional.empty());
 
-        boolean added = service().registerNoShow(user, UUID.randomUUID(), UUID.randomUUID());
+        boolean added = service().registerNoShow(user, 1L, UUID.randomUUID());
 
         assertThat(added).isTrue();
         ArgumentCaptor<PenaltyAccount> saved = ArgumentCaptor.forClass(PenaltyAccount.class);
@@ -50,11 +51,11 @@ class NoShowServiceTest {
     void thirdNoShowBlocksAccount() {
         UUID user = UUID.randomUUID();
         PenaltyAccount account = PenaltyAccount.open(user);
-        account.addNoShow(UUID.randomUUID(), UUID.randomUUID(), CLOCK);
-        account.addNoShow(UUID.randomUUID(), UUID.randomUUID(), CLOCK);
+        account.addNoShow(1L, UUID.randomUUID(), CLOCK);
+        account.addNoShow(2L, UUID.randomUUID(), CLOCK);
         when(accounts.findByUserId(user)).thenReturn(Optional.of(account));
 
-        service().registerNoShow(user, UUID.randomUUID(), UUID.randomUUID());
+        service().registerNoShow(user, 3L, UUID.randomUUID());
 
         assertThat(account.isBlocked(NOW)).isTrue();
         verify(accounts).save(account);
@@ -64,10 +65,10 @@ class NoShowServiceTest {
     void duplicateEventIsIgnored() {
         UUID user = UUID.randomUUID(), event = UUID.randomUUID();
         PenaltyAccount account = PenaltyAccount.open(user);
-        account.addNoShow(UUID.randomUUID(), event, CLOCK);
+        account.addNoShow(1L, event, CLOCK);
         when(accounts.findByUserId(user)).thenReturn(Optional.of(account));
 
-        boolean added = service().registerNoShow(user, UUID.randomUUID(), event);
+        boolean added = service().registerNoShow(user, 2L, event);
 
         assertThat(added).isFalse();
         verify(accounts, never()).save(any());

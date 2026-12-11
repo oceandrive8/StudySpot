@@ -9,8 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.studyspot.penalty.application.NotificationService;
-import com.studyspot.penalty.application.NotificationView;
+import com.studyspot.penalty.application.notification.NotificationService;
+import com.studyspot.penalty.application.notification.NotificationView;
 import com.studyspot.penalty.config.SecurityConfig;
 import java.time.Instant;
 import java.util.List;
@@ -21,7 +21,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -42,7 +41,7 @@ class NotificationControllerTest {
     void authenticatedUserCanGetMyNotifications() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID notificationId = UUID.randomUUID();
-        UUID reservationId = UUID.randomUUID();
+        Long reservationId = 1L;
 
         NotificationView notification = new NotificationView(
                 notificationId,

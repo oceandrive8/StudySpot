@@ -1,9 +1,9 @@
 package com.studyspot.penalty.web;
 
-import com.studyspot.penalty.application.AccountSummary;
-import com.studyspot.penalty.application.PenaltyQueryService;
-import com.studyspot.penalty.application.RecordSearchCriteria;
-import com.studyspot.penalty.application.RecordView;
+import com.studyspot.penalty.application.penalty.AccountSummary;
+import com.studyspot.penalty.application.penalty.PenaltyQueryService;
+import com.studyspot.penalty.application.penalty.RecordSearchCriteria;
+import com.studyspot.penalty.application.penalty.RecordView;
 import com.studyspot.penalty.domain.PenaltyReason;
 import com.studyspot.penalty.web.dto.PenaltyAccountResponse;
 import com.studyspot.penalty.web.dto.PenaltyRecordResponse;

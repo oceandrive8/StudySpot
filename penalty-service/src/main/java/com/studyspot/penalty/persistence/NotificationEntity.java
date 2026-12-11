@@ -16,7 +16,7 @@ public class NotificationEntity {
     private UUID userId;
 
     @Column(name = "reservation_id")
-    private UUID reservationId;
+    private Long reservationId;
 
     @Column(name = "source_event_id")
     private UUID sourceEventId;
@@ -35,7 +35,7 @@ public class NotificationEntity {
 
     protected NotificationEntity() { }
 
-    public NotificationEntity(UUID userId, UUID reservationId, UUID sourceEventId,
+    public NotificationEntity(UUID userId, Long reservationId, UUID sourceEventId,
                               String type, String message, Instant createdAt) {
         this.userId = userId;
         this.reservationId = reservationId;
@@ -47,7 +47,7 @@ public class NotificationEntity {
 
     public UUID getId() { return id; }
     public UUID getUserId() { return userId; }
-    public UUID getReservationId() { return reservationId; }
+    public Long getReservationId() { return reservationId; }
     public UUID getSourceEventId() { return sourceEventId; }
     public String getType() { return type; }
     public String getMessage() { return message; }

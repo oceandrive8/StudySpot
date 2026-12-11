@@ -7,7 +7,7 @@ import java.util.UUID;
 public record PenaltyRecordResponse(
         Long id,
         UUID userId,
-        UUID reservationId,
+        Long reservationId,
         PenaltyReason reason,
         int points,
         Instant createdAt,

@@ -1,8 +1,8 @@
 
-package com.studyspot.penalty.web.exception;
+package com.studyspot.penalty.web;
 
-import com.studyspot.penalty.application.NotificationAccessDeniedException;
-import com.studyspot.penalty.application.NotificationNotFoundException;
+import com.studyspot.penalty.application.notification.NotificationAccessDeniedException;
+import com.studyspot.penalty.application.notification.NotificationNotFoundException;
 import java.time.Instant;
 import java.util.Map;
 import org.springframework.http.HttpStatus;

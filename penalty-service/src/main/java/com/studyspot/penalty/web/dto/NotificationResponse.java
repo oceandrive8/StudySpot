@@ -6,7 +6,7 @@ import java.util.UUID;
 public record NotificationResponse(
         UUID id,
         UUID userId,
-        UUID reservationId,
+        Long reservationId,
         String type,
         String message,
         Instant createdAt,

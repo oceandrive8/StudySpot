@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.notification;
 
 import java.util.UUID;
 

@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import java.time.Instant;
 import java.util.UUID;

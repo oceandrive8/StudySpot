@@ -10,23 +10,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.studyspot.penalty.application.AccountSummary;
-import com.studyspot.penalty.application.PenaltyQueryService;
-import com.studyspot.penalty.application.RecordSearchCriteria;
-import com.studyspot.penalty.application.RecordView;
-import com.studyspot.penalty.domain.PenaltyReason;
-import java.time.Instant;
-import java.util.List;
+import com.studyspot.penalty.application.penalty.AccountSummary;
+import com.studyspot.penalty.application.penalty.PenaltyQueryService;
+
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.security.oauth2.jwt.Jwt;
+
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;

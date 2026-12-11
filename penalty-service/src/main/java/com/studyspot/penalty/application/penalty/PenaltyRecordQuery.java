@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

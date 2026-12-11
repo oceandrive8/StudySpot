@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import com.studyspot.penalty.domain.PenaltyAccount;
 import java.time.Clock;

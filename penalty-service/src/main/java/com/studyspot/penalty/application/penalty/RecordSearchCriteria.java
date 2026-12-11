@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import com.studyspot.penalty.domain.PenaltyReason;
 import java.time.Instant;

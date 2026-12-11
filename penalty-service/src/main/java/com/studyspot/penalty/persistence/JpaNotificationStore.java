@@ -1,7 +1,7 @@
 package com.studyspot.penalty.persistence;
 
-import com.studyspot.penalty.application.NotificationStore;
-import com.studyspot.penalty.application.NotificationView;
+import com.studyspot.penalty.application.notification.NotificationStore;
+import com.studyspot.penalty.application.notification.NotificationView;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -23,7 +23,7 @@ class JpaNotificationStore implements NotificationStore {
     }
 
     @Override
-    public boolean add(UUID userId, UUID reservationId, UUID sourceEventId, String type, String message) {
+    public boolean add(UUID userId, Long reservationId, UUID sourceEventId, String type, String message) {
         if (sourceEventId != null && repository.existsBySourceEventId(sourceEventId)) {
             return false;
         }

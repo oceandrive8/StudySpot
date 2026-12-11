@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
@@ -25,8 +25,10 @@ class PenaltyQueryServiceTest {
     static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
     static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
-    @Mock PenaltyAccountStore accounts;
-    @Mock PenaltyRecordQuery records;
+    @Mock
+    PenaltyAccountStore accounts;
+    @Mock
+    PenaltyRecordQuery records;
 
     PenaltyQueryService service() {
         return new PenaltyQueryService(accounts, records, CLOCK);
@@ -62,7 +64,7 @@ class PenaltyQueryServiceTest {
         UUID user = UUID.randomUUID();
         PenaltyAccount account = PenaltyAccount.open(user);
         for (int i = 0; i < 3; i++) {
-            account.addNoShow(UUID.randomUUID(), UUID.randomUUID(), CLOCK);
+            account.addNoShow((long) i + 1, UUID.randomUUID(), CLOCK);
         }
         when(accounts.findByUserId(user)).thenReturn(Optional.of(account));
 

@@ -1,8 +1,8 @@
 
 package com.studyspot.penalty.web;
 
-import com.studyspot.penalty.application.NotificationService;
-import com.studyspot.penalty.application.NotificationView;
+import com.studyspot.penalty.application.notification.NotificationService;
+import com.studyspot.penalty.application.notification.NotificationView;
 import com.studyspot.penalty.web.dto.NotificationResponse;
 import java.util.UUID;
 import org.springframework.data.domain.Page;

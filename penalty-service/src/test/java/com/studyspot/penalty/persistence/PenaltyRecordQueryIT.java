@@ -2,11 +2,12 @@ package com.studyspot.penalty.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.studyspot.penalty.application.PenaltyAccountStore;
-import com.studyspot.penalty.application.RecordSearchCriteria;
-import com.studyspot.penalty.application.RecordView;
+import com.studyspot.penalty.application.penalty.PenaltyAccountStore;
+import com.studyspot.penalty.application.penalty.RecordSearchCriteria;
+import com.studyspot.penalty.application.penalty.RecordView;
 import com.studyspot.penalty.domain.PenaltyAccount;
 import com.studyspot.penalty.domain.PenaltyReason;
+import com.studyspot.penalty.support.AbstractPostgresIT;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,8 +43,9 @@ class PenaltyRecordQueryIT extends AbstractPostgresIT {
     private UUID accountWithNoShows(int... days) {
         UUID user = UUID.randomUUID();
         PenaltyAccount account = PenaltyAccount.open(user);
+        long reservationId = 1;
         for (int d : days) {
-            account.addNoShow(UUID.randomUUID(), UUID.randomUUID(), at(d));
+            account.addNoShow(reservationId++, UUID.randomUUID(), at(d));
         }
         accounts.save(account);
         em.flush();

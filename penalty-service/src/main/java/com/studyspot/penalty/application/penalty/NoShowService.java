@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
 import com.studyspot.penalty.domain.PenaltyAccount;
 import io.micrometer.core.instrument.Counter;
@@ -25,7 +25,7 @@ public class NoShowService {
 
     /** Called for ReservationNoShow. Returns false if this eventId was already processed. */
     @Transactional
-    public boolean registerNoShow(UUID userId, UUID reservationId, UUID eventId) {
+    public boolean registerNoShow(UUID userId, Long reservationId, UUID eventId) {
         PenaltyAccount account = accounts.findByUserId(userId)
                 .orElseGet(() -> PenaltyAccount.open(userId));
 

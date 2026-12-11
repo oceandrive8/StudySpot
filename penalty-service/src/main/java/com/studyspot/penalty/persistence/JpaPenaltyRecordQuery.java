@@ -1,8 +1,8 @@
 package com.studyspot.penalty.persistence;
 
-import com.studyspot.penalty.application.PenaltyRecordQuery;
-import com.studyspot.penalty.application.RecordSearchCriteria;
-import com.studyspot.penalty.application.RecordView;
+import com.studyspot.penalty.application.penalty.PenaltyRecordQuery;
+import com.studyspot.penalty.application.penalty.RecordSearchCriteria;
+import com.studyspot.penalty.application.penalty.RecordView;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.List;

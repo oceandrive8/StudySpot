@@ -1,7 +1,8 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.notification;
 
 import java.time.Clock;
 import java.util.UUID;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;

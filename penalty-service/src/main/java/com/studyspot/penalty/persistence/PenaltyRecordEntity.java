@@ -21,7 +21,7 @@ public class PenaltyRecordEntity {
     private UUID userId;
 
     @Column(name = "reservation_id", nullable = false)
-    private UUID reservationId;
+    private Long reservationId;
 
     @Column(name = "source_event_id", nullable = false)
     private UUID sourceEventId;
@@ -41,7 +41,7 @@ public class PenaltyRecordEntity {
 
     protected PenaltyRecordEntity() { }
 
-    public PenaltyRecordEntity(UUID reservationId, UUID sourceEventId, PenaltyReason reason,
+    public PenaltyRecordEntity(Long reservationId, UUID sourceEventId, PenaltyReason reason,
                                int points, Instant createdAt, Instant expiresAt) {
         this.reservationId = reservationId;
         this.sourceEventId = sourceEventId;
@@ -55,7 +55,7 @@ public class PenaltyRecordEntity {
 
     public Long getId() { return id; }
     public UUID getUserId() { return userId; }
-    public UUID getReservationId() { return reservationId; }
+    public Long getReservationId() { return reservationId; }
     public UUID getSourceEventId() { return sourceEventId; }
     public PenaltyReason getReason() { return reason; }
     public int getPoints() { return points; }

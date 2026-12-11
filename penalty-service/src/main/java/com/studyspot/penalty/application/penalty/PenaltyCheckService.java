@@ -1,5 +1,7 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.penalty;
 
+import com.studyspot.penalty.application.notification.NotificationStore;
+import com.studyspot.penalty.application.notification.NotificationTypes;
 import com.studyspot.penalty.domain.BookingCheck;
 import java.time.Clock;
 import java.util.UUID;
@@ -22,7 +24,7 @@ public class PenaltyCheckService {
     }
 
     @Transactional
-    public BookingCheck check(UUID userId, UUID reservationId, UUID eventId) {
+    public BookingCheck check(UUID userId, Long reservationId, UUID eventId) {
         BookingCheck result = accounts.findByUserId(userId)
                 .map(account -> account.checkBooking(clock.instant()))
                 .orElseGet(BookingCheck::passed);

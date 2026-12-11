@@ -1,4 +1,4 @@
-package com.studyspot.penalty.application;
+package com.studyspot.penalty.application.notification;
 
 public final class NotificationTypes {
     public static final String RESERVATION_ACCEPTED = "RESERVATION_ACCEPTED";
