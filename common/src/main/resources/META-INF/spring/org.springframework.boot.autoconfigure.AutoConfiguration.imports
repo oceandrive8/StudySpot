@@ -1,1 +1,2 @@
 com.studyspot.common.error.CommonErrorAutoConfiguration
+com.studyspot.common.security.StudySpotSecurityAutoConfiguration
