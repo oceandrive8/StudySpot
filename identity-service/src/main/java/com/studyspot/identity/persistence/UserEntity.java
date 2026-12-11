@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.CascadeType;
@@ -24,8 +25,8 @@ import com.studyspot.identity.domain.User;
 @Table(name = "users")
 public class UserEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     @Column(nullable = false, unique = true, length = 255)
     private String email;
@@ -42,7 +43,7 @@ public class UserEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    // Роли страницы пользователей грузятся одним доп. запросом, без N+1.
+    // The roles of a page of users load with one extra query, no N+1.
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @BatchSize(size = 50)
     private Set<UserRoleEntity> roles = new HashSet<>();
@@ -65,7 +66,8 @@ public class UserEntity {
         this.active = user.isActive();
         Set<Role> wanted = user.getRoles();
 
-        // Удаляем только ушедшие роли и добавляем только новые: Hibernate делает insert раньше delete, и одинаковая пара (user_id, role) нарушила бы уникальность.
+        // Remove only the roles that are gone and add only the new ones: Hibernate runs
+        // inserts before deletes, so an identical (user_id, role) pair would break uniqueness.
         roles.removeIf(r -> !wanted.contains(r.getRole()));
         Set<Role> current = currentRoles();
         wanted.stream().filter(r -> !current.contains(r)).forEach(this::addRole);
@@ -85,7 +87,7 @@ public class UserEntity {
         return result;
     }
 
-    public Long getId() {
+    public UUID getId() {
         return id;
     }
 

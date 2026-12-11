@@ -1,6 +1,7 @@
 package com.studyspot.identity.application;
 
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,7 +24,7 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public User get(long id) {
+    public User get(UUID id) {
         return load(id).toDomain();
     }
 
@@ -34,7 +35,7 @@ public class UserService {
     }
 
     @Transactional
-    public User changeRoles(long userId, Set<Role> roles, long actorId) {
+    public User changeRoles(UUID userId, Set<Role> roles, UUID actorId) {
         UserEntity entity = load(userId);
         User user = entity.toDomain();
         user.changeRoles(roles, actorId);
@@ -43,7 +44,7 @@ public class UserService {
     }
 
     @Transactional
-    public User deactivate(long userId, long actorId) {
+    public User deactivate(UUID userId, UUID actorId) {
         UserEntity entity = load(userId);
         User user = entity.toDomain();
         user.deactivate(actorId);
@@ -51,7 +52,7 @@ public class UserService {
         return user;
     }
 
-    private UserEntity load(long id) {
+    private UserEntity load(UUID id) {
         return users.findById(id).orElseThrow(() -> new UserNotFoundException(id));
     }
 }

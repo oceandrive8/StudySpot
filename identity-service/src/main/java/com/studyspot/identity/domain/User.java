@@ -6,9 +6,10 @@ import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 public class User {
-    private final Long id;
+    private final UUID id;
     private final String email;
     private final String fullName;
     private final String passwordHash;
@@ -16,7 +17,7 @@ public class User {
     private final EnumSet<Role> roles;
     private boolean active;
 
-    private User(Long id, String email, String fullName, String passwordHash,
+    private User(UUID id, String email, String fullName, String passwordHash,
                  boolean active, Set<Role> roles, Instant createdAt) {
         this.id = id;
         this.email = normalizeEmail(email);
@@ -30,12 +31,12 @@ public class User {
         this.roles = EnumSet.copyOf(roles);
     }
 
-    // При самостоятельной регистрации роль всегда STUDENT.
+    // Self-registration always creates a STUDENT. The id is null until the DB assigns it.
     public static User registerStudent(String email, String fullName, String passwordHash, Instant now) {
         return new User(null, email, fullName, passwordHash, true, EnumSet.of(Role.STUDENT), now);
     }
 
-    public static User restore(Long id, String email, String fullName, String passwordHash,
+    public static User restore(UUID id, String email, String fullName, String passwordHash,
                                boolean active, Set<Role> roles, Instant createdAt) {
         return new User(id, email, fullName, passwordHash, active, roles, createdAt);
     }
@@ -50,8 +51,8 @@ public class User {
         }
     }
 
-    // Админ не может снять с себя ADMIN — иначе можно остаться без админов.
-    public void changeRoles(Set<Role> newRoles, long actorId) {
+    // An admin cannot remove their own ADMIN role, or the system could end up with no admins.
+    public void changeRoles(Set<Role> newRoles, UUID actorId) {
         if (newRoles == null || newRoles.isEmpty()) {
             throw new InvalidRoleChangeException("A user must have at least one role");
         }
@@ -62,15 +63,15 @@ public class User {
         roles.addAll(newRoles);
     }
 
-    public void deactivate(long actorId) {
+    public void deactivate(UUID actorId) {
         if (isSameUser(actorId)) {
             throw new InvalidRoleChangeException("You cannot deactivate your own account");
         }
         active = false;
     }
 
-    private boolean isSameUser(long actorId) {
-        return id != null && id == actorId;
+    private boolean isSameUser(UUID actorId) {
+        return id != null && id.equals(actorId);
     }
 
     private static String requireText(String value, String name) {
@@ -80,7 +81,7 @@ public class User {
         return value;
     }
 
-    public Long getId() {
+    public UUID getId() {
         return id;
     }
 

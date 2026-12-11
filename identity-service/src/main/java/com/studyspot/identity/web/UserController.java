@@ -1,6 +1,7 @@
 package com.studyspot.identity.web;
 
 import java.util.Set;
+import java.util.UUID;
 
 import jakarta.validation.Valid;
 
@@ -36,8 +37,9 @@ import com.studyspot.identity.web.mapper.UserMapper;
 @Tag(name = "Users", description = "Own profile and user administration")
 @SecurityRequirement(name = "bearerAuth")
 public class UserController {
-    // Сортировать можно только по этим полям (например, не по хешу пароля).
-    private static final Set<String> SORTABLE = Set.of("id", "email", "fullName", "createdAt");
+
+    private static final Set<String> SORTABLE =
+            Set.of("id", "email", "fullName", "createdAt");
 
     private final UserService userService;
     private final UserMapper mapper;
@@ -61,39 +63,51 @@ public class UserController {
             @RequestParam(name = "email", required = false) String email,
             @RequestParam(name = "active", required = false) Boolean active,
             @PageableDefault(size = 20, sort = "email") Pageable pageable) {
-        return PageResponse.of(userService.search(role, email, active, safeSort(pageable)).map(mapper::toResponse));
+        return PageResponse.of(
+                userService.search(role, email, active, safeSort(pageable))
+                        .map(mapper::toResponse)
+        );
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "One user (ADMIN)")
-    public UserResponse get(@PathVariable("id") long id) {
+    public UserResponse get(@PathVariable("id") UUID id) {
         return mapper.toResponse(userService.get(id));
     }
 
     @PatchMapping("/{id}/roles")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Replace the user's roles (ADMIN)")
-    public UserResponse changeRoles(@PathVariable("id") long id,
-                                    @Valid @RequestBody ChangeRolesRequest request,
-                                    @AuthenticationPrincipal Jwt jwt) {
-        return mapper.toResponse(userService.changeRoles(id, request.roles(), AuthenticatedUser.from(jwt).id()));
+    public UserResponse changeRoles(
+            @PathVariable("id") UUID id,
+            @Valid @RequestBody ChangeRolesRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return mapper.toResponse(
+                userService.changeRoles(id, request.roles(), AuthenticatedUser.from(jwt).id())
+        );
     }
 
     @PatchMapping("/{id}/deactivate")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Deactivate an account (ADMIN)")
-    public UserResponse deactivate(@PathVariable("id") long id, @AuthenticationPrincipal Jwt jwt) {
-        return mapper.toResponse(userService.deactivate(id, AuthenticatedUser.from(jwt).id()));
+    public UserResponse deactivate(
+            @PathVariable("id") UUID id,
+            @AuthenticationPrincipal Jwt jwt) {
+        return mapper.toResponse(
+                userService.deactivate(id, AuthenticatedUser.from(jwt).id())
+        );
     }
 
     private static Pageable safeSort(Pageable pageable) {
         Sort sort = Sort.by(pageable.getSort().stream()
                 .filter(order -> SORTABLE.contains(order.getProperty()))
                 .toList());
+
         if (sort.isUnsorted()) {
             sort = Sort.by("email");
         }
+
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 }

@@ -1,20 +1,18 @@
+
 package com.studyspot.identity.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -23,57 +21,99 @@ import com.studyspot.identity.domain.Role;
 import com.studyspot.identity.web.dto.TokenResponse;
 import com.studyspot.identity.web.dto.UserResponse;
 
-// Когда D сделает базовый класс Testcontainers — наследоваться от него.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 @ActiveProfiles("test")
 @Testcontainers
 class IdentityIntegrationTest {
+
     @Container
     @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer<?> postgres =
+            new PostgreSQLContainer<>("postgres:16-alpine");
 
     @Autowired
-    private TestRestTemplate rest;
+    private RestTestClient rest;
 
     private String login(String email, String password) {
-        ResponseEntity<TokenResponse> response = rest.postForEntity("/api/v1/auth/login",
-                Map.of("email", email, "password", password), TokenResponse.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return response.getBody().accessToken();
+        TokenResponse response = rest.post()
+                .uri("/api/v1/auth/login")
+                .body(Map.of("email", email, "password", password))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(TokenResponse.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(response).isNotNull();
+        return response.accessToken();
     }
 
-    private <T> ResponseEntity<T> getWithToken(String path, String token, Class<T> type) {
-        HttpHeaders headers = new HttpHeaders();
-        if (token != null) {
-            headers.setBearerAuth(token);
-        }
-        return rest.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), type);
+    private RestTestClient.ResponseSpec getWithToken(
+            String path, String token) {
+
+        return rest.get()
+                .uri(path)
+                .headers(headers -> {
+                    if (token != null) {
+                        headers.setBearerAuth(token);
+                    }
+                })
+                .exchange();
     }
 
     @Test
     void registerLoginAndFetchOwnProfile() {
-        ResponseEntity<UserResponse> registered = rest.postForEntity("/api/v1/auth/register",
-                Map.of("email", "Fresh.Student@StudySpot.local", "fullName", "Fresh Student", "password", "Fresh1234"),
-                UserResponse.class);
-        assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(registered.getHeaders().getLocation()).isNotNull();
-        assertThat(registered.getBody().id()).isGreaterThanOrEqualTo(100L);
+        UserResponse registered = rest.post()
+                .uri("/api/v1/auth/register")
+                .body(Map.of(
+                        "email", "Fresh.Student@StudySpot.local",
+                        "fullName", "Fresh Student",
+                        "password", "Fresh1234"))
+                .exchange()
+                .expectStatus().isCreated()
+                .expectHeader().exists("Location")
+                .expectBody(UserResponse.class)
+                .returnResult()
+                .getResponseBody();
 
-        String token = login("fresh.student@studyspot.local", "Fresh1234");
+        assertThat(registered).isNotNull();
+        assertThat(registered.id()).isNotNull();
 
-        ResponseEntity<UserResponse> me = getWithToken("/api/v1/users/me", token, UserResponse.class);
-        assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(me.getBody().email()).isEqualTo("fresh.student@studyspot.local");
-        assertThat(me.getBody().roles()).containsExactly(Role.STUDENT);
+        String token = login(
+                "fresh.student@studyspot.local", "Fresh1234");
+
+        getWithToken("/api/v1/users/me", token)
+                .expectStatus().isOk()
+                .expectBody(UserResponse.class)
+                .value(me -> {
+                    assertThat(me.email())
+                            .isEqualTo("fresh.student@studyspot.local");
+                    assertThat(me.roles())
+                            .containsExactly(Role.STUDENT);
+                });
     }
 
     @Test
     void registeringTheSameEmailTwiceGives409() {
-        Map<String, String> body = Map.of("email", "twice@studyspot.local", "fullName", "Twice", "password", "Twice1234");
-        assertThat(rest.postForEntity("/api/v1/auth/register", body, String.class).getStatusCode())
-                .isEqualTo(HttpStatus.CREATED);
-        assertThat(rest.postForEntity("/api/v1/auth/register", body, String.class).getStatusCode())
-                .isEqualTo(HttpStatus.CONFLICT);
+        Map<String, String> body = Map.of(
+                "email", "twice@studyspot.local",
+                "fullName", "Twice",
+                "password", "Twice1234");
+
+        rest.post()
+                .uri("/api/v1/auth/register")
+                .body(body)
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody();
+
+        rest.post()
+                .uri("/api/v1/auth/register")
+                .body(body)
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody();
     }
 
     @Test
@@ -81,24 +121,36 @@ class IdentityIntegrationTest {
         String admin = login("admin1@studyspot.local", "Admin123");
         String student = login("student1@studyspot.local", "Student123");
 
-        ResponseEntity<String> asAdmin = getWithToken("/api/v1/users?role=STUDENT&size=10", admin, String.class);
-        assertThat(asAdmin.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(asAdmin.getBody()).contains("student1@studyspot.local", "banned.student@studyspot.local");
+        getWithToken(
+                "/api/v1/users?role=STUDENT&size=10", admin)
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .value(body -> assertThat(body)
+                        .contains(
+                                "student1@studyspot.local",
+                                "banned.student@studyspot.local"));
 
-        assertThat(getWithToken("/api/v1/users", student, String.class).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+        getWithToken("/api/v1/users", student)
+                .expectStatus().isForbidden()
+                .expectBody();
     }
 
     @Test
     void protectedEndpointWithoutTokenGives401() {
-        assertThat(getWithToken("/api/v1/users/me", null, String.class).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        getWithToken("/api/v1/users/me", null)
+                .expectStatus().isUnauthorized()
+                .expectBody();
     }
 
     @Test
     void wrongPasswordGives401() {
-        ResponseEntity<String> response = rest.postForEntity("/api/v1/auth/login",
-                Map.of("email", "student1@studyspot.local", "password", "Wrong1234"), String.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        rest.post()
+                .uri("/api/v1/auth/login")
+                .body(Map.of(
+                        "email", "student1@studyspot.local",
+                        "password", "Wrong1234"))
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody();
     }
 }

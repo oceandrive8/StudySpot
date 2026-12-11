@@ -14,10 +14,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -29,6 +32,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.studyspot.common.security.JwtService;
+import com.studyspot.common.security.StudySpotSecurityAutoConfiguration;
 import com.studyspot.identity.application.UserService;
 import com.studyspot.identity.config.SecurityConfig;
 import com.studyspot.identity.domain.InvalidRoleChangeException;
@@ -36,12 +40,25 @@ import com.studyspot.identity.domain.Role;
 import com.studyspot.identity.domain.User;
 import com.studyspot.identity.web.mapper.UserMapper;
 
-// Токены настоящие (JwtService), поэтому проверяется вся цепочка: подпись, роли, @PreAuthorize.
 @WebMvcTest(UserController.class)
+@ImportAutoConfiguration({
+        SecurityAutoConfiguration.class,
+        StudySpotSecurityAutoConfiguration.class
+})
 @Import({SecurityConfig.class, UserMapper.class})
 @ActiveProfiles("test")
 class UserControllerTest {
+
     private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+
+    private static final UUID STUDENT_ID =
+            UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID LIBRARIAN_ID =
+            UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID ADMIN_ID =
+            UUID.fromString("00000000-0000-0000-0000-000000000003");
+    private static final UUID BANNED_STUDENT_ID =
+            UUID.fromString("00000000-0000-0000-0000-00000000b4a2");
 
     @Autowired
     private MockMvc mvc;
@@ -52,12 +69,24 @@ class UserControllerTest {
     @MockitoBean
     private UserService userService;
 
-    private String bearer(long userId, String role) {
-        return "Bearer " + jwtService.issue(userId, "user" + userId + "@studyspot.local", List.of(role)).value();
+    private String bearer(UUID userId, String role) {
+        return "Bearer " + jwtService.issue(
+                userId,
+                "user" + userId + "@studyspot.local",
+                List.of(role)
+        ).value();
     }
 
-    private static User user(long id, Role role) {
-        return User.restore(id, "user" + id + "@studyspot.local", "User " + id, "$2a$hash", true, Set.of(role), NOW);
+    private static User user(UUID id, Role role) {
+        return User.restore(
+                id,
+                "user" + id + "@studyspot.local",
+                "User " + id,
+                "$2a$hash",
+                true,
+                Set.of(role),
+                NOW
+        );
     }
 
     @Test
@@ -70,66 +99,80 @@ class UserControllerTest {
 
     @Test
     void meWithBrokenTokenReturns401() throws Exception {
-        mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer abc.def.ghi"))
+        mvc.perform(get("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer abc.def.ghi"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void anyLoggedInUserSeesOwnProfile() throws Exception {
-        when(userService.get(1L)).thenReturn(user(1, Role.STUDENT));
+        when(userService.get(STUDENT_ID)).thenReturn(user(STUDENT_ID, Role.STUDENT));
 
-        mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, bearer(1, "STUDENT")))
+        mvc.perform(get("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(STUDENT_ID, "STUDENT")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.id").value(STUDENT_ID.toString()))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
     }
 
     @Test
     void studentCannotListUsers() throws Exception {
-        mvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, bearer(1, "STUDENT")))
+        mvc.perform(get("/api/v1/users")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(STUDENT_ID, "STUDENT")))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(403));
+
         verifyNoInteractions(userService);
     }
 
     @Test
     void librarianCannotChangeRoles() throws Exception {
-        mvc.perform(patch("/api/v1/users/1/roles")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(2, "LIBRARIAN"))
+        mvc.perform(patch("/api/v1/users/" + STUDENT_ID + "/roles")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(LIBRARIAN_ID, "LIBRARIAN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"roles\":[\"ADMIN\"]}"))
                 .andExpect(status().isForbidden());
+
         verifyNoInteractions(userService);
     }
 
     @Test
     void studentCannotDeactivateAccounts() throws Exception {
-        mvc.perform(patch("/api/v1/users/4/deactivate").header(HttpHeaders.AUTHORIZATION, bearer(1, "STUDENT")))
+        mvc.perform(patch("/api/v1/users/" + BANNED_STUDENT_ID + "/deactivate")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(STUDENT_ID, "STUDENT")))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void adminSearchesUsersWithFiltersAndPaging() throws Exception {
         when(userService.search(eq(Role.STUDENT), eq("stud"), isNull(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(user(1, Role.STUDENT)), PageRequest.of(0, 20), 1));
+                .thenReturn(new PageImpl<>(
+                        List.of(user(STUDENT_ID, Role.STUDENT)),
+                        PageRequest.of(0, 20),
+                        1
+                ));
 
         mvc.perform(get("/api/v1/users")
                         .param("role", "STUDENT")
                         .param("email", "stud")
                         .param("sort", "passwordHash,desc")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(3, "ADMIN")))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ADMIN_ID, "ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(STUDENT_ID.toString()))
                 .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test
     void adminChangesRoles() throws Exception {
-        when(userService.changeRoles(1L, Set.of(Role.LIBRARIAN), 3L)).thenReturn(user(1, Role.LIBRARIAN));
+        when(userService.changeRoles(
+                STUDENT_ID,
+                Set.of(Role.LIBRARIAN),
+                ADMIN_ID
+        )).thenReturn(user(STUDENT_ID, Role.LIBRARIAN));
 
-        mvc.perform(patch("/api/v1/users/1/roles")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(3, "ADMIN"))
+        mvc.perform(patch("/api/v1/users/" + STUDENT_ID + "/roles")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ADMIN_ID, "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"roles\":[\"LIBRARIAN\"]}"))
                 .andExpect(status().isOk())
@@ -138,8 +181,8 @@ class UserControllerTest {
 
     @Test
     void emptyRoleListIsRejected() throws Exception {
-        mvc.perform(patch("/api/v1/users/1/roles")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(3, "ADMIN"))
+        mvc.perform(patch("/api/v1/users/" + STUDENT_ID + "/roles")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ADMIN_ID, "ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"roles\":[]}"))
                 .andExpect(status().isBadRequest());
@@ -147,10 +190,11 @@ class UserControllerTest {
 
     @Test
     void adminDeactivatingThemselvesGets422() throws Exception {
-        when(userService.deactivate(3L, 3L))
+        when(userService.deactivate(ADMIN_ID, ADMIN_ID))
                 .thenThrow(new InvalidRoleChangeException("You cannot deactivate your own account"));
 
-        mvc.perform(patch("/api/v1/users/3/deactivate").header(HttpHeaders.AUTHORIZATION, bearer(3, "ADMIN")))
+        mvc.perform(patch("/api/v1/users/" + ADMIN_ID + "/deactivate")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(ADMIN_ID, "ADMIN")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.detail").value("You cannot deactivate your own account"));
     }
