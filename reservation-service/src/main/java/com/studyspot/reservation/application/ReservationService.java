@@ -3,6 +3,9 @@ package com.studyspot.reservation.application;
 import com.studyspot.common.error.BusinessRuleException;
 import com.studyspot.common.error.ConflictException;
 import com.studyspot.common.error.NotFoundException;
+import com.studyspot.common.event.ReservationCancelled;
+import com.studyspot.common.event.ReservationNoShow;
+import com.studyspot.common.event.ReservationRequested;
 import com.studyspot.reservation.domain.Reservation;
 import com.studyspot.reservation.domain.ReservationStatus;
 import com.studyspot.reservation.domain.TimeRange;
@@ -15,6 +18,9 @@ import com.studyspot.reservation.room.RoomGateway;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,17 +32,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ReservationService {
 
+    private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
     private static final String OVERLAP_MESSAGE = "The room is already booked for an overlapping time";
 
     private final ReservationRepository repository;
     private final RoomGateway roomGateway;
     private final TransactionTemplate writeTx;
     private final TransactionTemplate readTx;
+    private final ApplicationEventPublisher events;
 
     public ReservationService(ReservationRepository repository, RoomGateway roomGateway,
-                              PlatformTransactionManager transactionManager) {
+                              PlatformTransactionManager transactionManager, ApplicationEventPublisher events) {
         this.repository = repository;
         this.roomGateway = roomGateway;
+        this.events = events;
         this.writeTx = new TransactionTemplate(transactionManager);
         this.readTx = new TransactionTemplate(transactionManager);
         this.readTx.setReadOnly(true);
@@ -66,6 +75,8 @@ public class ReservationService {
         ReservationEntity entity = ReservationPersistenceMapper.toNewEntity(reservation);
         try {
             ReservationEntity saved = repository.saveAndFlush(entity);
+            events.publishEvent(ReservationRequested.of(
+                    saved.getId(), userId, roomId, time.start(), time.end()));
             return ReservationPersistenceMapper.toDomain(saved);
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException(OVERLAP_MESSAGE);
@@ -96,6 +107,7 @@ public class ReservationService {
         Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
         reservation.cancel(reason);
         ReservationPersistenceMapper.copyToEntity(reservation, entity);
+        events.publishEvent(ReservationCancelled.of(entity.getId(), entity.getUserId(), reason));
         return ReservationPersistenceMapper.toDomain(entity);
     }
 
@@ -106,6 +118,7 @@ public class ReservationService {
         Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
         reservation.markNoShow(Instant.now());
         ReservationPersistenceMapper.copyToEntity(reservation, entity);
+        events.publishEvent(ReservationNoShow.of(entity.getId(), entity.getUserId()));
         return ReservationPersistenceMapper.toDomain(entity);
     }
 
@@ -122,13 +135,30 @@ public class ReservationService {
     }
 
     @Transactional
-    public Reservation confirm(Long id) {
-        ReservationEntity entity = repository.findWithParticipantsById(id)
-                .orElseThrow(() -> NotFoundException.of("Reservation", id));
+    public void handlePenaltyCheckPassed(Long reservationId) {
+        ReservationEntity entity = repository.findWithParticipantsById(reservationId)
+                .orElseThrow(() -> NotFoundException.of("Reservation", reservationId));
+        if (entity.getStatus() != ReservationStatus.PENDING) {
+            log.info("Ignoring PenaltyCheckPassed for reservation {} in status {}", reservationId, entity.getStatus());
+            return;
+        }
         Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
         reservation.confirm();
         ReservationPersistenceMapper.copyToEntity(reservation, entity);
-        return ReservationPersistenceMapper.toDomain(entity);
+    }
+
+    @Transactional
+    public void handlePenaltyCheckFailed(Long reservationId, String reason) {
+        ReservationEntity entity = repository.findWithParticipantsById(reservationId)
+                .orElseThrow(() -> NotFoundException.of("Reservation", reservationId));
+        if (entity.getStatus() != ReservationStatus.PENDING) {
+            log.info("Ignoring PenaltyCheckFailed for reservation {} in status {}", reservationId, entity.getStatus());
+            return;
+        }
+        Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
+        reservation.cancel(reason);
+        ReservationPersistenceMapper.copyToEntity(reservation, entity);
+        events.publishEvent(ReservationCancelled.of(entity.getId(), entity.getUserId(), reason));
     }
 
     private ReservationEntity loadVisible(Long id, UUID userId, boolean privileged) {

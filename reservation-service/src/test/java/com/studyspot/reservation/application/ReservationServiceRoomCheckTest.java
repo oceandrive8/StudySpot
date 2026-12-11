@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class ReservationServiceRoomCheckTest {
@@ -37,7 +38,8 @@ class ReservationServiceRoomCheckTest {
     private final ReservationRepository repository = mock(ReservationRepository.class);
     private final RoomGateway roomGateway = mock(RoomGateway.class);
     private final ReservationService service =
-            new ReservationService(repository, roomGateway, mock(PlatformTransactionManager.class));
+            new ReservationService(repository, roomGateway, mock(PlatformTransactionManager.class),
+                    mock(ApplicationEventPublisher.class));
 
     @Test
     void roomServiceDownRejectsBookingWithoutTouchingDatabase() {
