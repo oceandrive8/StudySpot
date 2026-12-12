@@ -1,315 +1,173 @@
-
 package com.studyspot.reservation.application;
 
 import com.studyspot.common.error.BusinessRuleException;
 import com.studyspot.common.error.ConflictException;
+import com.studyspot.common.error.NotFoundException;
 import com.studyspot.common.event.ReservationCancelled;
+import com.studyspot.common.event.ReservationNoShow;
 import com.studyspot.common.event.ReservationRequested;
-import com.studyspot.common.event.Topics;
 import com.studyspot.reservation.domain.Reservation;
 import com.studyspot.reservation.domain.ReservationStatus;
 import com.studyspot.reservation.domain.TimeRange;
-import com.studyspot.reservation.persistence.entity.ReservationEntity;
-import com.studyspot.reservation.persistence.repository.ReservationRepository;
-import com.studyspot.reservation.web.dto.CreateReservationRequest;
-import com.studyspot.reservation.web.dto.ReservationResponse;
-import com.studyspot.reservation.web.dto.RoomResponse;
+import com.studyspot.reservation.persistence.ReservationEntity;
+import com.studyspot.reservation.persistence.ReservationPersistenceMapper;
+import com.studyspot.reservation.persistence.ReservationRepository;
+import com.studyspot.reservation.persistence.ReservationSpecifications;
+import com.studyspot.reservation.room.RoomDetails;
+import com.studyspot.reservation.room.RoomGateway;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
-import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class ReservationService {
 
+    private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
+    private static final String OVERLAP_MESSAGE = "The room is already booked for an overlapping time";
+
     private final ReservationRepository repository;
+    private final RoomGateway roomGateway;
+    private final TransactionTemplate writeTx;
+    private final TransactionTemplate readTx;
+    private final ApplicationEventPublisher events;
 
-    private final KafkaTemplate<String, Object> kafkaTemplate;
-
-    private final RestClient roomClient;
-
-    private final ZoneId bookingZone;
-
-    public ReservationService(
-            ReservationRepository repository,
-            KafkaTemplate<String, Object> kafkaTemplate,
-            RestClient.Builder roomClientBuilder,
-            @Value("${studyspot.room-service-url}") String roomServiceUrl,
-            @Value("${studyspot.booking-zone:Asia/Almaty}") String bookingZone
-    ) {
+    public ReservationService(ReservationRepository repository, RoomGateway roomGateway,
+                              PlatformTransactionManager transactionManager, ApplicationEventPublisher events) {
         this.repository = repository;
-        this.kafkaTemplate = kafkaTemplate;
-        this.roomClient = roomClientBuilder
-                .baseUrl(roomServiceUrl)
-                .build();
-        this.bookingZone = ZoneId.of(bookingZone);
+        this.roomGateway = roomGateway;
+        this.events = events;
+        this.writeTx = new TransactionTemplate(transactionManager);
+        this.readTx = new TransactionTemplate(transactionManager);
+        this.readTx.setReadOnly(true);
     }
 
-    @Transactional
-    public ReservationResponse create(
-            CreateReservationRequest request,
-            Jwt jwt
-    ) {
-        UUID userId = getUserId(jwt);
-
-        TimeRange time = new TimeRange(
-                request.startTime(),
-                request.endTime()
-        );
-
-        RoomResponse room = getRoom(request.roomId(), jwt);
-
-        validateRoom(room, time, request.participants());
-
-        long activeCount = repository.countByUserIdAndStatusIn(
-                userId,
-                ReservationStatus.ACTIVE
-        );
-
-        Reservation.checkActiveLimit(activeCount);
-
-        List<ReservationEntity> overlapping =
-                repository.findByRoomIdAndStartTimeLessThanAndEndTimeGreaterThanAndStatusIn(
-                        request.roomId(),
-                        time.end(),
-                        time.start(),
-                        ReservationStatus.ACTIVE
-                );
-
-        if (!overlapping.isEmpty()) {
-            throw new ConflictException(
-                    "This room is already reserved during that time"
-            );
-        }
-
-        Reservation reservation = Reservation.create(
-                userId,
-                request.roomId(),
-                time,
-                Instant.now()
-        );
-
-        if (request.participants() != null) {
-            request.participants().forEach(reservation::addParticipant);
-        }
-
-        ReservationEntity saved = repository.save(
-                ReservationEntity.fromDomain(reservation)
-        );
-
-        ReservationRequested event = ReservationRequested.of(
-                saved.getId(),
-                userId,
-                saved.getRoomId(),
-                saved.getStartTime(),
-                saved.getEndTime()
-        );
-
-        kafkaTemplate.send(
-                Topics.RESERVATION_EVENTS,
-                String.valueOf(saved.getId()),
-                event
-        );
-
-        return ReservationResponse.from(saved);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ReservationResponse> findMine(Jwt jwt) {
-        UUID userId = getUserId(jwt);
-
-        return repository.findByUserId(userId)
-                .stream()
-                .map(ReservationResponse::from)
-                .toList();
-    }
-    @Transactional(readOnly = true)
-    public List<ReservationResponse> findAll(int page, int size) {
-        if (page < 0 || size < 1 || size > 100) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Invalid pagination parameters"
-            );
-        }
-
-        return repository.findAll(PageRequest.of(page, size))
-                .stream()
-                .map(ReservationResponse::from)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public ReservationResponse findMineById(
-            Long id,
-            Jwt jwt
-    ) {
-        UUID userId = getUserId(jwt);
-
-        ReservationEntity entity = getReservation(id);
-
-        checkOwnership(entity, userId);
-
-        return ReservationResponse.from(entity);
-    }
-
-    @Transactional
-    public void cancel(
-            Long id,
-            String reason,
-            Jwt jwt
-    ) {
-        UUID userId = getUserId(jwt);
-
-        ReservationEntity entity = getReservation(id);
-
-        checkOwnership(entity, userId);
-
-        Reservation reservation = entity.toDomain();
-
-        reservation.cancel(reason);
-
-        entity.updateFromDomain(reservation);
-
-        ReservationCancelled event = ReservationCancelled.of(
-                id,
-                userId,
-                reason
-        );
-
-        kafkaTemplate.send(
-                Topics.RESERVATION_EVENTS,
-                String.valueOf(id),
-                event
-        );
-    }
-
-    private void validateRoom(
-            RoomResponse room,
-            TimeRange time,
-            List<String> participants
-    ) {
+    public Reservation create(UUID userId, Long roomId, TimeRange time) {
+        RoomDetails room = roomGateway.getRoom(roomId);
         if (!room.active()) {
-            throw new BusinessRuleException(
-                    "This room is not active"
-            );
+            throw new BusinessRuleException("Room " + roomId + " is not available for booking");
         }
-
-        int peopleCount = 1;
-
-        if (participants != null) {
-            peopleCount += participants.size();
-        }
-
-        if (peopleCount > room.capacity()) {
-            throw new BusinessRuleException(
-                    "The number of participants exceeds room capacity"
-            );
-        }
-
-        var start = time.start().atZone(bookingZone);
-        var end = time.end().atZone(bookingZone);
-
-        if (!start.toLocalDate().equals(end.toLocalDate())) {
-            throw new BusinessRuleException(
-                    "Reservations cannot cross midnight"
-            );
-        }
-
-        if (start.toLocalTime().isBefore(room.openFrom())
-                || end.toLocalTime().isAfter(room.openTo())) {
-            throw new BusinessRuleException(
-                    "Reservation is outside room opening hours"
-            );
-        }
+        return writeTx.execute(status -> save(userId, roomId, time));
     }
 
-    private RoomResponse getRoom(
-            Long roomId,
-            Jwt jwt
-    ) {
+    private Reservation save(UUID userId, Long roomId, TimeRange time) {
+        Instant now = Instant.now();
+
+        long active = repository.countByUserIdAndStatusIn(userId, ReservationStatus.ACTIVE);
+        Reservation.checkActiveLimit(active);
+
+        Reservation reservation = Reservation.create(userId, roomId, time, now);
+
+        if (repository.existsByRoomIdAndStatusInAndStartTimeLessThanAndEndTimeGreaterThan(
+                roomId, ReservationStatus.ACTIVE, time.end(), time.start())) {
+            throw new ConflictException(OVERLAP_MESSAGE);
+        }
+
+        ReservationEntity entity = ReservationPersistenceMapper.toNewEntity(reservation);
         try {
-            RoomResponse room = roomClient.get()
-                    .uri("/api/v1/rooms/{id}", roomId)
-                    .header(
-                            HttpHeaders.AUTHORIZATION,
-                            "Bearer " + jwt.getTokenValue()
-                    )
-                    .retrieve()
-                    .body(RoomResponse.class);
-
-            if (room == null) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_GATEWAY,
-                        "Room service returned an empty response"
-                );
-            }
-
-            return room;
-
-        } catch (RestClientResponseException exception) {
-
-            if (exception.getStatusCode().value() == 404) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Room was not found"
-                );
-            }
-
-            if (exception.getStatusCode().value() == 401
-                    || exception.getStatusCode().value() == 403) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_GATEWAY,
-                        "Room service rejected the authentication token"
-                );
-            }
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY,
-                    "Could not validate room availability"
-            );
-
-        } catch (RestClientException exception) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Room service is unavailable"
-            );
+            ReservationEntity saved = repository.saveAndFlush(entity);
+            events.publishEvent(ReservationRequested.of(
+                    saved.getId(), userId, roomId, time.start(), time.end()));
+            return ReservationPersistenceMapper.toDomain(saved);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException(OVERLAP_MESSAGE);
         }
     }
 
-    private ReservationEntity getReservation(Long id) {
-        return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Reservation was not found"
-                ));
+    @Transactional(readOnly = true)
+    public Reservation get(Long id, UUID userId, boolean privileged) {
+        return ReservationPersistenceMapper.toDomain(loadVisible(id, userId, privileged));
     }
 
-    private void checkOwnership(
-            ReservationEntity entity,
-            UUID userId
-    ) {
-        if (!entity.getUserId().equals(userId)) {
-            throw new AccessDeniedException(
-                    "You cannot access this reservation"
-            );
+    @Transactional(readOnly = true)
+    public List<Reservation> listMine(UUID userId) {
+        return repository.findByUserIdOrderByStartTimeDesc(userId).stream()
+                .map(ReservationPersistenceMapper::toDomain)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Reservation> search(ReservationSearchCriteria criteria, Pageable pageable) {
+        return repository.findAll(ReservationSpecifications.matching(criteria), pageable)
+                .map(ReservationPersistenceMapper::toDomain);
+    }
+
+    @Transactional
+    public Reservation cancel(Long id, UUID userId, boolean privileged, String reason) {
+        ReservationEntity entity = loadVisible(id, userId, privileged);
+        Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
+        reservation.cancel(reason);
+        ReservationPersistenceMapper.copyToEntity(reservation, entity);
+        events.publishEvent(ReservationCancelled.of(entity.getId(), entity.getUserId(), reason));
+        return ReservationPersistenceMapper.toDomain(entity);
+    }
+
+    @Transactional
+    public Reservation markNoShow(Long id) {
+        ReservationEntity entity = repository.findWithParticipantsById(id)
+                .orElseThrow(() -> NotFoundException.of("Reservation", id));
+        Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
+        reservation.markNoShow(Instant.now());
+        ReservationPersistenceMapper.copyToEntity(reservation, entity);
+        events.publishEvent(ReservationNoShow.of(entity.getId(), entity.getUserId()));
+        return ReservationPersistenceMapper.toDomain(entity);
+    }
+
+    public Reservation addParticipant(Long id, UUID userId, String name) {
+        Long roomId = readTx.execute(status -> loadVisible(id, userId, false).getRoomId());
+        RoomDetails room = roomGateway.getRoom(roomId);
+        return writeTx.execute(status -> {
+            ReservationEntity entity = loadVisible(id, userId, false);
+            Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
+            reservation.addParticipant(name, room.capacity());
+            ReservationPersistenceMapper.copyToEntity(reservation, entity);
+            return ReservationPersistenceMapper.toDomain(entity);
+        });
+    }
+
+    @Transactional
+    public void handlePenaltyCheckPassed(Long reservationId) {
+        ReservationEntity entity = repository.findWithParticipantsById(reservationId)
+                .orElseThrow(() -> NotFoundException.of("Reservation", reservationId));
+        if (entity.getStatus() != ReservationStatus.PENDING) {
+            log.info("Ignoring PenaltyCheckPassed for reservation {} in status {}", reservationId, entity.getStatus());
+            return;
         }
+        Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
+        reservation.confirm();
+        ReservationPersistenceMapper.copyToEntity(reservation, entity);
     }
 
-    private UUID getUserId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+    @Transactional
+    public void handlePenaltyCheckFailed(Long reservationId, String reason) {
+        ReservationEntity entity = repository.findWithParticipantsById(reservationId)
+                .orElseThrow(() -> NotFoundException.of("Reservation", reservationId));
+        if (entity.getStatus() != ReservationStatus.PENDING) {
+            log.info("Ignoring PenaltyCheckFailed for reservation {} in status {}", reservationId, entity.getStatus());
+            return;
+        }
+        Reservation reservation = ReservationPersistenceMapper.toDomain(entity);
+        reservation.cancel(reason);
+        ReservationPersistenceMapper.copyToEntity(reservation, entity);
+        events.publishEvent(ReservationCancelled.of(entity.getId(), entity.getUserId(), reason));
+    }
+
+    private ReservationEntity loadVisible(Long id, UUID userId, boolean privileged) {
+        ReservationEntity entity = repository.findWithParticipantsById(id)
+                .orElseThrow(() -> NotFoundException.of("Reservation", id));
+        if (!privileged && !entity.getUserId().equals(userId)) {
+            throw new AccessDeniedException("Reservation " + id + " belongs to another user");
+        }
+        return entity;
     }
 }

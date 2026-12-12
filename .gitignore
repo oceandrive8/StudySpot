@@ -61,3 +61,6 @@ replay_pid*
 
 # Local HTTP client tokens
 http/http-client.private.env.json
+
+# local dev credentials (never commit)
+application-local.yml

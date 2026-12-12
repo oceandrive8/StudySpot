@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build context = repository root.
+# Build context = repository root (see docker-compose.yml), because the module needs the parent POM and common.
 
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /workspace

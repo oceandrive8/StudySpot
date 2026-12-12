@@ -76,8 +76,18 @@ class ReservationTest {
     @Test
     void participants() {
         Reservation r = newReservation();
-        r.addParticipant("Aruzhan");
+        r.addParticipant("Aruzhan", 6);
         assertThat(r.getParticipants()).hasSize(1);
-        assertThatThrownBy(() -> r.addParticipant("aruzhan")).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> r.addParticipant("aruzhan", 6)).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void participantsCannotExceedRoomCapacity() {
+        Reservation r = newReservation();
+        r.addParticipant("Aruzhan", 3);
+        r.addParticipant("Dias", 3);
+
+        assertThatThrownBy(() -> r.addParticipant("Madi", 3)).isInstanceOf(BusinessRuleException.class);
+        assertThat(r.getParticipants()).hasSize(2);
     }
 }
