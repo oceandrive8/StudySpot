@@ -243,7 +243,7 @@ GET {{gateway}}/api/v1/reservations/{{bannedReservationId}}
 Authorization: Bearer {{studentToken}}
 
 ### Cancel own reservation (owner)
-PATCH {{gateway}}/api/v1/reservations/{{reservationId}}/cancel
+POST {{gateway}}/api/v1/reservations/{{reservationId}}/cancel
 Authorization: Bearer {{studentToken}}
 
 ### ============ 5. Circuit breaker ============
@@ -313,5 +313,5 @@ Content-Type: application/json
 GET {{gateway}}/api/v1/reservations/{{successReservationId}}
 Authorization: Bearer {{studentToken}}
 ###
-PATCH {{gateway}}/api/v1/reservations/5/cancel
+POST {{gateway}}/api/v1/reservations/5/cancel
 Authorization: Bearer {{studentToken}}

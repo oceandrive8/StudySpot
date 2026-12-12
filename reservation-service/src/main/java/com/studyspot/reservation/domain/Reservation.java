@@ -71,13 +71,16 @@ public class Reservation {
         status = ReservationStatus.NO_SHOW;
     }
 
-    public void addParticipant(String name) {
+    public void addParticipant(String name, int roomCapacity) {
         if (!status.isActive()) {
             throw new ConflictException("Cannot add participants to a " + status + " reservation");
         }
         boolean exists = participants.stream().anyMatch(p -> p.name().equalsIgnoreCase(name));
         if (exists) {
             throw new ConflictException(name + " is already a participant");
+        }
+        if (participants.size() + 2 > roomCapacity) {
+            throw new BusinessRuleException("The room holds " + roomCapacity + " people, the reservation is full");
         }
         participants.add(new Participant(null, name));
     }
